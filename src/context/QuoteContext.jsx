@@ -3,6 +3,7 @@ import { fetchAgentQuoteDb } from '../services/agent/agentService.js';
 import { calculateQuote, isCremation } from '../utils/quoteLogic.js';
 import api from '../services/api.js';
 import i18n from '../i18n.js';
+import { useAuth, AGENT_TOKEN_KEY } from './AuthContext.jsx';
 
 const QuoteContext = createContext(null);
 
@@ -10,14 +11,46 @@ export function QuoteProvider({ children }) {
   // Language State
   const [lang, setLang] = useState(() => localStorage.getItem('memorial_lang') || 'en');
 
+  // Consume AuthContext to dynamically react to login state
+  let auth = null;
+  try {
+    auth = useAuth();
+  } catch {
+    // Rendered without AuthProvider fallback
+  }
+  const isAuthenticated = auth?.isAuthenticated ?? false;
+  const authToken = auth?.token ?? null;
+
+  const hasValidAuth = useCallback(() => {
+    if (isAuthenticated) return true;
+    try {
+      const stored = localStorage.getItem(AGENT_TOKEN_KEY) || localStorage.getItem('token');
+      return Boolean(stored);
+    } catch {
+      return false;
+    }
+  }, [isAuthenticated]);
+
   // Real Funeral Homes from Backend API
   const [funeralHomes, setFuneralHomes] = useState([]);
-  const [isLoadingHomes, setIsLoadingHomes] = useState(true);
+  const [isLoadingHomes, setIsLoadingHomes] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(AGENT_TOKEN_KEY) || localStorage.getItem('token'));
+    } catch {
+      return false;
+    }
+  });
   const [selectedFuneralHome, setSelectedFuneralHome] = useState(null);
 
   // Live database catalog strictly from MongoDB
   const [db, setDb] = useState({ homes: [], caskets: [], addons: [], packages: {}, fees: {} });
-  const [isLoadingDb, setIsLoadingDb] = useState(true);
+  const [isLoadingDb, setIsLoadingDb] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(AGENT_TOKEN_KEY) || localStorage.getItem('token'));
+    } catch {
+      return false;
+    }
+  });
   const [dbError, setDbError] = useState(null);
 
   // Funnel Step State (0 = Location/Home, 1 = Home Confirm, 2 = Service, 3 = Merchandise, 4 = Addons, 5 = Summary, 6 = Legal)
@@ -85,9 +118,14 @@ export function QuoteProvider({ children }) {
   // Fetch real funeral homes from Backend API with concurrency guard
   const isFetchingHomesRef = useRef(false);
   const fetchFuneralHomes = useCallback(async () => {
+    if (!hasValidAuth()) {
+      setIsLoadingHomes(false);
+      return [];
+    }
     if (isFetchingHomesRef.current) return;
     isFetchingHomesRef.current = true;
     setIsLoadingHomes(true);
+    setDbError(null);
     try {
       const response = await api.get('/funeral-homes?onlyActive=true');
       const homes = Array.isArray(response.data) ? response.data : [];
@@ -110,18 +148,19 @@ export function QuoteProvider({ children }) {
       setIsLoadingHomes(false);
       isFetchingHomesRef.current = false;
     }
-  }, []);
-
-  useEffect(() => {
-    fetchFuneralHomes();
-  }, [fetchFuneralHomes]);
+  }, [hasValidAuth]);
 
   // Fetch live catalog snapshot with concurrency guard
   const isFetchingDbRef = useRef(false);
   const loadAgentCatalog = useCallback(async () => {
+    if (!hasValidAuth()) {
+      setIsLoadingDb(false);
+      return;
+    }
     if (isFetchingDbRef.current) return;
     isFetchingDbRef.current = true;
     setIsLoadingDb(true);
+    setDbError(null);
     try {
       const res = await fetchAgentQuoteDb();
       if (res.success && res.db) {
@@ -142,11 +181,22 @@ export function QuoteProvider({ children }) {
       setIsLoadingDb(false);
       isFetchingDbRef.current = false;
     }
-  }, []);
+  }, [hasValidAuth]);
 
+  // Automatically re-fetches and clears any previous "Unauthorized" error state
+  // as soon as isAuthenticated / token becomes available after login.
+  // Does NOT fire protected API calls when unauthenticated / when no token exists.
   useEffect(() => {
-    loadAgentCatalog();
-  }, [loadAgentCatalog]);
+    if (isAuthenticated || hasValidAuth()) {
+      setDbError(null);
+      fetchFuneralHomes();
+      loadAgentCatalog();
+    } else {
+      setDbError(null);
+      setIsLoadingHomes(false);
+      setIsLoadingDb(false);
+    }
+  }, [isAuthenticated, authToken, fetchFuneralHomes, loadAgentCatalog, hasValidAuth]);
 
   const handleSetLanguage = (newLang) => {
     setLang(newLang);

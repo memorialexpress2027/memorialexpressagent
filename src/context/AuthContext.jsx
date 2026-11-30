@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import api from '../services/api.js';
+import api, { setAuthToken } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -26,6 +26,7 @@ export function AuthProvider({ children }) {
     async function validateSession() {
       const storedToken = localStorage.getItem(AGENT_TOKEN_KEY);
       if (!storedToken) {
+        setAuthToken(null);
         if (isMounted) {
           setIsAuthenticated(false);
           setToken(null);
@@ -34,6 +35,8 @@ export function AuthProvider({ children }) {
         }
         return;
       }
+
+      setAuthToken(storedToken);
 
       try {
         const res = await api.get('/auth/me');
@@ -96,6 +99,9 @@ export function AuthProvider({ children }) {
     localStorage.setItem(AGENT_TOKEN_KEY, access_token);
     localStorage.setItem(AGENT_USER_KEY, JSON.stringify(user));
 
+    // Synchronously apply token to API client headers BEFORE updating React auth state
+    setAuthToken(access_token);
+
     setToken(access_token);
     setAgentUser(user);
     setIsAuthenticated(true);
@@ -111,6 +117,7 @@ export function AuthProvider({ children }) {
       localStorage.removeItem(AGENT_TOKEN_KEY);
       localStorage.removeItem(AGENT_USER_KEY);
     } catch {}
+    setAuthToken(null);
     setToken(null);
     setAgentUser(null);
     setIsAuthenticated(false);
