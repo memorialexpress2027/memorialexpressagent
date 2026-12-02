@@ -172,7 +172,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
                 hasDestinations: Boolean(item.hasDestinations),
                 destinations: Array.isArray(item?.destinations) ? item.destinations : [],
                 assignedPackages: Array.isArray(item?.assignedPackages) ? item.assignedPackages : [],
-                isGuaranteed: item.category === 'Guaranteed' || item.type === 'Guaranteed' || isGuaranteedAddonItem(item),
+                isGuaranteed: isGuaranteedAddonItem(item),
                 specifications: item.specifications || item.description || ''
               }));
 
@@ -946,7 +946,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
               )}
               {isGuaranteed && !isIncludedItem && totalPrice > 0 && (
                 <div style={{ fontSize: '11px', fontWeight: 700, color: '#16a34a', marginTop: '2px', whiteSpace: 'nowrap' }}>
-                  + {formatMoney(taxAmount)} ({taxRatePercent}% tax)
+                  + {formatMoney(taxAmount)} ({taxRatePercent}% {isEs ? 'impuesto' : 'tax'})
                 </div>
               )}
             </div>
@@ -1027,7 +1027,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
             )}
             {isGuaranteed && !isZeroPrice && (
               <div style={{ fontSize: '11px', fontWeight: 600, color: '#16a34a', marginTop: '2px' }}>
-                + {taxRatePercent}% tax ({formatMoney(Math.round(unitPrice * taxRateMultiplier * 100) / 100)})
+                + {taxRatePercent}% {isEs ? 'impuesto' : 'tax'} ({formatMoney(Math.round(unitPrice * taxRateMultiplier * 100) / 100)})
               </div>
             )}
           </div>
@@ -1479,7 +1479,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
                   marginTop: '1px',
                 }}
               >
-                ({isEs ? 'Incluye' : 'Includes'} {formatMoney(stepTotal.guaranteedTaxSum)} {isEs ? 'impuesto garantizado' : `${taxRatePercent}% tax`})
+                ({isEs ? 'Incluye' : 'Includes'} {formatMoney(stepTotal.guaranteedTaxSum)} {`${taxRatePercent}% ${isEs ? 'impuesto' : 'tax'}`})
               </div>
             )}
           </div>

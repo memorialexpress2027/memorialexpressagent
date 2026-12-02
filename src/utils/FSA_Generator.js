@@ -137,24 +137,23 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     }
   }
 
-  // Guaranteed Add-ons from Step 5 (strictly based on isGuaranteedItem, e.g. Guaranteed Merchandise with 11% tax)
-  const guaranteedAddons = (Array.isArray(calculation?.guaranteedAddons) && calculation.guaranteedAddons.length > 0
+  // Guaranteed Add-ons from Step 5 (strictly based on isGuaranteedItem; excludes non-guaranteed items & Memorial Package)
+  const rawGuaranteedCandidates = Array.isArray(calculation?.guaranteedAddons) && calculation.guaranteedAddons.length > 0
     ? calculation.guaranteedAddons
     : (Array.isArray(quote?.guaranteedAddons) && quote.guaranteedAddons.length > 0
         ? quote.guaranteedAddons
-        : (Array.isArray(quote?.selectedAddonObjects)
-            ? quote.selectedAddonObjects
-            : (quote?.addons?.includes('memorial')
-                ? [{ id: 'memorial', name: 'Memorial package — guest book, memorial cards & video', price: 395, unitPrice: 395, quantity: 1, totalPrice: 395, isGuaranteed: true }]
-                : [])))).filter(isGuaranteedItem);
+        : (Array.isArray(quote?.selectedAddonObjects) ? quote.selectedAddonObjects : []));
 
-  const guaranteedAddonsTotal = Number(calculation?.guaranteedAddonsTotal) || guaranteedAddons.reduce(
+  const guaranteedAddons = rawGuaranteedCandidates.filter(isGuaranteedItem);
+  const reclassifiedNonGuaranteed = rawGuaranteedCandidates.filter(a => a && !isGuaranteedItem(a));
+
+  const guaranteedAddonsTotal = guaranteedAddons.reduce(
     (sum, a) => sum + Number(a.totalPrice ?? a.price ?? 0),
     0
   );
 
   // Sales tax on guaranteed merchandise
-  const guaranteedAddonsTax = Number(calculation?.guaranteedAddonsTax) || Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier * 100) / 100;
+  const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier * 100) / 100;
 
   // Add base price of selected guaranteedAddons to Section 2 TOTAL MERCHANDISE and TOTAL GUARANTEED FUNERAL PRICE
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
@@ -164,21 +163,30 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
   const dynamicSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
 
-  // Dynamic Selected Non-Guaranteed Add-ons (Flowers, etc. - excluding guaranteed items)
-  const dynamicSelectedAddons = (Array.isArray(calculation?.addedAddons) ? calculation.addedAddons : (quote?.nonGuaranteedAddons || quote?.selectedAddonObjects || []))
+  // Dynamic Selected Non-Guaranteed Add-ons (Flowers, Memorial Package, etc. - strictly excluding guaranteed items)
+  const baseNonGuaranteed = Array.isArray(calculation?.addedAddons)
+    ? calculation.addedAddons
+    : (quote?.nonGuaranteedAddons || quote?.selectedAddonObjects || []);
+
+  const seenNonGKeys = new Set();
+  const dynamicSelectedAddons = [...baseNonGuaranteed, ...reclassifiedNonGuaranteed]
     .filter(addon => {
-      const aPrice = typeof addon === 'object' && addon.price !== undefined ? Number(addon.price) : 0;
+      if (!addon) return false;
+      const aPrice = typeof addon === 'object' && addon.price !== undefined ? Number(addon.totalPrice ?? addon.price) : 0;
       const aName = typeof addon === 'string' ? addon : (addon.name || '');
       const aId = typeof addon === 'object' && addon.id ? String(addon.id) : '';
       if (aPrice < 0) return false;
       if (aName.startsWith('western_') || aName.startsWith('felipe_')) return false;
       if (aId.startsWith('western_') || aId.startsWith('felipe_')) return false;
       if (isGuaranteedItem(addon)) return false;
+      const dedupKey = (aId || aName).toLowerCase();
+      if (dedupKey && seenNonGKeys.has(dedupKey)) return false;
+      if (dedupKey) seenNonGKeys.add(dedupKey);
       return true;
     });
 
   const dynamicAddonsTotal = dynamicSelectedAddons.reduce(
-    (sum, a) => sum + (typeof a === 'object' && a.price !== undefined ? Number(a.price) : 0),
+    (sum, a) => sum + (typeof a === 'object' ? Number(a.totalPrice ?? a.price ?? 0) : 0),
     0
   );
 
@@ -250,17 +258,104 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   doc.text(serviceTitle, pageWidth / 2, y + 14, { align: 'center' });
   y += 26;
 
-  // ================= 3. TWO-COLUMN CONTAINER: SECTION I & SECTION II =================
+  // ================= 3. TWO-COLUMN CONTAINER: SECTION I & SECTION II (DYNAMIC HEIGHT) =================
   const colWidth = contentWidth / 2;
+  const priceColW = 55;
   const startGridY = y;
-  const colHeight = 270;
+
+  // Build Section II Merchandise rows upfront so both columns can be measured before drawing
+  const guaranteedMerchRows = guaranteedAddons.length > 0
+    ? guaranteedAddons.map(item => {
+        const translatedName = isEs ? (getLocalizedText(item, 'name', 'es') || t(item.name, 'es')) : (item.name || '');
+        const isItemIncluded = Boolean(item.isIncluded);
+        const rawUnitPrice = item.unitPrice !== undefined ? item.unitPrice : item.price;
+        const unitNum = Number(rawUnitPrice ?? 0);
+        const unitDisplay = isItemIncluded ? 'Incl' : formatCurrency(unitNum);
+        const labelText = item.quantity > 1 ? `${translatedName} (${item.quantity} × ${unitDisplay})` : translatedName;
+        const rawPrice = item.totalPrice !== undefined ? item.totalPrice : item.price;
+        const itemPrice = Number(rawPrice ?? 0);
+        const priceVal = isItemIncluded ? 'Incl' : formatCurrency(itemPrice);
+        return {
+          label: labelText,
+          val: priceVal,
+          isBoldVal: true,
+        };
+      })
+    : [{
+        label: isEs ? 'No se seleccionó mercancía garantizada adicional' : 'No additional guaranteed merchandise selected',
+        val: '',
+        isItalic: true,
+      }];
+
+  const casketPriceNum = Number(dynamicCasketPrice ?? 0);
+  const casketPriceVal = hasSelectedCasket
+    ? (casket?.isIncluded ? 'Incl' : formatCurrency(casketPriceNum))
+    : '';
+
+  const merchRows = [
+    { label: isEs ? 'Ataúd' : 'Casket', val: casketPriceVal, isBold: true },
+    { label: isEs ? 'Fabricante' : 'Manufacturer', val: dynamicManufacturer },
+    { label: isEs ? 'Nombre' : 'Name', val: dynamicCasketName, isBoldVal: true },
+    { label: isEs ? 'Tela y color interior' : 'Interior fabric and color', val: dynamicInterior },
+    { label: isEs ? 'Color exterior' : 'Exterior color', val: dynamicExterior },
+    { label: isEs ? 'Construcción y tipo' : 'Construction and type', val: dynamicConstruction },
+    { label: isEs ? 'Número de modelo' : 'Model number', val: dynamicModel },
+    { label: isEs ? 'Contenedor Exterior de Entierro' : 'Outer Burial Container', val: '', isBold: true },
+    { label: isEs ? 'Fabricante' : 'Manufacturer', val: '' },
+    { label: isEs ? 'Descripción' : 'Description', val: '' },
+    { label: isEs ? 'Construcción' : 'Construction', val: '' },
+    { label: isEs ? 'Número de modelo' : 'Model number', val: '' },
+    { label: isEs ? 'Mercancía Garantizada' : 'Guaranteed Merchandise', val: '', isHeader: true, isBold: true },
+    ...guaranteedMerchRows,
+  ];
+
+  // Measure Section I (Left) & Section II (Right) heights dynamically so TOTAL rows NEVER overlap items
+  const leftFixedTopH = 14 + 3 + 34 + 3 + 12; // Header(14) + OptionBox(40) + Subheader(12) = 66
+  const rightFixedTopH = 14 + 13; // Header(14) + Checkboxes(13) = 27
+  const leftLabelMaxW = colWidth - priceColW - 10;
+  const rightLabelMaxW = colWidth - priceColW - 8;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  const measuredLeftRows = dynamicItemizedServices.map((row) => {
+    const wrapped = doc.splitTextToSize(String(row.desc || ''), leftLabelMaxW);
+    const height = Math.max(15, wrapped.length * 8.5 + 6.5);
+    return { ...row, wrapped, height };
+  });
+  const leftRowsTotalH = measuredLeftRows.reduce((sum, r) => sum + r.height, 0);
+
+  const measuredMerchRows = merchRows.map((mRow) => {
+    doc.setFont('helvetica', mRow.isBold ? 'bold' : (mRow.isItalic ? 'italic' : 'normal'));
+    doc.setFontSize(mRow.isItalic ? 6 : 6.8);
+    const wrapped = doc.splitTextToSize(String(mRow.label || ''), rightLabelMaxW);
+    let valWrapped = [];
+    if (mRow.val !== undefined && mRow.val !== null && mRow.val !== '') {
+      doc.setFont('helvetica', mRow.isBold || mRow.isBoldVal ? 'bold' : 'normal');
+      doc.setFontSize(mRow.isBold || mRow.isBoldVal ? 6.8 : 6.4);
+      valWrapped = doc.splitTextToSize(String(mRow.val), priceColW - 6);
+    }
+    const maxLines = Math.max(wrapped.length, valWrapped.length, 1);
+    const height = Math.max(14, maxLines * 8.5 + 5.5);
+    return { ...mRow, wrapped, valWrapped, height };
+  });
+  const rightRowsTotalH = measuredMerchRows.reduce((sum, r) => sum + r.height, 0);
+
+  const totalRowH = 16; // TOTAL SERVICES / TOTAL MERCHANDISE
+  const guaranteedRowH = 16; // TOTAL GUARANTEED FUNERAL PRICE
+  const minBodyH = 238; // Maintains crisp original proportions when there are few items
+  const bodyHeight = Math.max(minBodyH, leftFixedTopH + leftRowsTotalH + 4, rightFixedTopH + rightRowsTotalH + 4);
+  const colHeight = bodyHeight + totalRowH + guaranteedRowH;
+
+  const leftBottomY = startGridY + bodyHeight;
+  const totalMerchY = startGridY + bodyHeight;
+  const totalGuaranteedY = startGridY + bodyHeight + totalRowH;
 
   doc.setDrawColor(...black);
   doc.setLineWidth(1);
   doc.rect(margin, startGridY, contentWidth, colHeight);
-  doc.line(margin + colWidth, startGridY, margin + colWidth, startGridY + colHeight - 16);
+  doc.line(margin + colWidth, startGridY, margin + colWidth, totalGuaranteedY);
 
-  // ---------- LEFT COLUMN: SECTION I — SERVICES (STATIC) ----------
+  // ---------- LEFT COLUMN: SECTION I — SERVICES ----------
   let leftY = startGridY;
 
   // Column Header
@@ -305,40 +400,36 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   leftY += 12;
   doc.line(margin, leftY, margin + colWidth, leftY);
 
-  const priceColW = 55;
   const leftTablePriceX = margin + colWidth - priceColW;
-  const leftBottomY = startGridY + colHeight - 32;
   doc.line(leftTablePriceX, leftY, leftTablePriceX, leftBottomY);
 
-  const availableRowsH = leftBottomY - leftY;
-  const rowHeight = Math.min(16.5, availableRowsH / Math.max(1, dynamicItemizedServices.length));
-  dynamicItemizedServices.forEach((row) => {
+  measuredLeftRows.forEach((row) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.8);
     doc.setTextColor(...black);
-    doc.text(row.desc, margin + 4, leftY + 11, { maxWidth: colWidth - priceColW - 8 });
+    doc.text(row.wrapped, margin + 4, leftY + 10.5);
 
     doc.setFont('helvetica', 'bold');
     if (row.isSavings || row.amount < 0) {
       doc.setTextColor(185, 28, 28);
-      doc.text(`-${formatMoney(Math.abs(row.amount))}`, margin + colWidth - 4, leftY + 11, { align: 'right' });
+      doc.text(`-${formatMoney(Math.abs(row.amount))}`, margin + colWidth - 4, leftY + 10.5, { align: 'right' });
     } else {
       doc.setTextColor(...black);
       const text = row.displayAmount || formatMoney(row.amount);
-      doc.text(text, margin + colWidth - 4, leftY + 11, { align: 'right' });
+      doc.text(text, margin + colWidth - 4, leftY + 10.5, { align: 'right' });
     }
 
     doc.setDrawColor(...borderLight);
     doc.setLineWidth(0.5);
-    doc.line(margin, leftY + rowHeight, margin + colWidth, leftY + rowHeight);
-    leftY += rowHeight;
+    doc.line(margin, leftY + row.height, margin + colWidth, leftY + row.height);
+    leftY += row.height;
   });
 
   // Section I Total at bottom of left column
   doc.setDrawColor(...black);
   doc.setLineWidth(1);
   doc.line(margin, leftBottomY, margin + colWidth, leftBottomY);
-  doc.line(leftTablePriceX, leftBottomY, leftTablePriceX, startGridY + colHeight - 16);
+  doc.line(leftTablePriceX, leftBottomY, leftTablePriceX, totalGuaranteedY);
   doc.setTextColor(...black);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
@@ -361,7 +452,7 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   doc.text(isEs ? 'Sección II — Mercancía' : 'Section II — Merchandise', rightX + 4, rightY + 10);
   rightY += 14;
 
-  // Checkboxes Row: Burial (pre-checked with tick), Cremation, Other
+  // Checkboxes Row: Burial, Cremation, Other
   const cbSize = 7.5;
   const cbY = rightY + 2.5;
 
@@ -408,79 +499,32 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
 
   // Merchandise Rows Table
   const rightTablePriceX = rightX + colWidth - priceColW;
-  doc.line(rightTablePriceX, rightY, rightTablePriceX, startGridY + colHeight - 32);
+  doc.line(rightTablePriceX, rightY, rightTablePriceX, totalMerchY);
 
-  const guaranteedMerchRows = guaranteedAddons.length > 0
-    ? guaranteedAddons.map(item => {
-        const translatedName = isEs ? (getLocalizedText(item, 'name', 'es') || t(item.name, 'es')) : (item.name || '');
-        const isItemIncluded = Boolean(item.isIncluded);
-        const rawUnitPrice = item.unitPrice !== undefined ? item.unitPrice : item.price;
-        const unitNum = Number(rawUnitPrice ?? 0);
-        const unitDisplay = isItemIncluded ? 'Incl' : formatCurrency(unitNum);
-        const labelText = item.quantity > 1 ? `${translatedName} (${item.quantity} × ${unitDisplay})` : translatedName;
-        const rawPrice = item.totalPrice !== undefined ? item.totalPrice : item.price;
-        const itemPrice = Number(rawPrice ?? 0);
-        const priceVal = isItemIncluded ? 'Incl' : formatCurrency(itemPrice);
-        return {
-          label: labelText,
-          val: priceVal,
-          isBoldVal: true,
-        };
-      })
-    : [{
-        label: isEs ? 'No se seleccionó mercancía garantizada adicional' : 'No additional guaranteed merchandise selected',
-        val: '',
-        isItalic: true,
-      }];
-
-  const casketPriceNum = Number(dynamicCasketPrice ?? 0);
-  const casketPriceVal = hasSelectedCasket
-    ? (casket?.isIncluded ? 'Incl' : formatCurrency(casketPriceNum))
-    : '';
-
-  const merchRows = [
-    { label: isEs ? 'Ataúd' : 'Casket', val: casketPriceVal, isBold: true },
-    { label: isEs ? 'Fabricante' : 'Manufacturer', val: dynamicManufacturer },
-    { label: isEs ? 'Nombre' : 'Name', val: dynamicCasketName, isBoldVal: true },
-    { label: isEs ? 'Tela y color interior' : 'Interior fabric and color', val: dynamicInterior },
-    { label: isEs ? 'Color exterior' : 'Exterior color', val: dynamicExterior },
-    { label: isEs ? 'Construcción y tipo' : 'Construction and type', val: dynamicConstruction },
-    { label: isEs ? 'Número de modelo' : 'Model number', val: dynamicModel },
-    { label: isEs ? 'Contenedor Exterior de Entierro' : 'Outer Burial Container', val: '', isBold: true },
-    { label: isEs ? 'Fabricante' : 'Manufacturer', val: '' },
-    { label: isEs ? 'Descripción' : 'Description', val: '' },
-    { label: isEs ? 'Construcción' : 'Construction', val: '' },
-    { label: isEs ? 'Número de modelo' : 'Model number', val: '' },
-    { label: isEs ? 'Mercancía Garantizada' : 'Guaranteed Merchandise', val: '', isHeader: true },
-    ...guaranteedMerchRows,
-  ];
-
-  const mRowH = 14;
-  merchRows.forEach((mRow) => {
+  measuredMerchRows.forEach((mRow) => {
     doc.setFont('helvetica', mRow.isBold ? 'bold' : (mRow.isItalic ? 'italic' : 'normal'));
     doc.setFontSize(mRow.isItalic ? 6 : 6.8);
     doc.setTextColor(mRow.isItalic ? 100 : 0);
-    doc.text(mRow.label, rightX + 4, rightY + 10, { maxWidth: colWidth - priceColW - 6 });
+    doc.text(mRow.wrapped, rightX + 4, rightY + 10);
 
-    if (mRow.val !== undefined && mRow.val !== null && mRow.val !== '') {
+    if (mRow.valWrapped && mRow.valWrapped.length > 0) {
       doc.setFont('helvetica', mRow.isBold || mRow.isBoldVal ? 'bold' : 'normal');
       doc.setFontSize(mRow.isBold || mRow.isBoldVal ? 6.8 : 6.4);
       doc.setTextColor(0);
-      doc.text(String(mRow.val), rightX + colWidth - 4, rightY + 10, { align: 'right', maxWidth: colWidth - 95 });
+      doc.text(mRow.valWrapped, rightX + colWidth - 4, rightY + 10, { align: 'right' });
     }
 
     doc.setDrawColor(...borderLight);
     doc.setLineWidth(0.5);
-    doc.line(rightX, rightY + mRowH, rightX + colWidth, rightY + mRowH);
-    rightY += mRowH;
+    doc.line(rightX, rightY + mRow.height, rightX + colWidth, rightY + mRow.height);
+    rightY += mRow.height;
   });
 
-  // Section II Totals
-  const totalMerchY = startGridY + colHeight - 32;
+  // Section II Totals (strictly positioned below all merchandise rows)
   doc.setDrawColor(...black);
   doc.setLineWidth(1);
   doc.line(rightX, totalMerchY, rightX + colWidth, totalMerchY);
-  doc.line(rightTablePriceX, totalMerchY, rightTablePriceX, startGridY + colHeight - 16);
+  doc.line(rightTablePriceX, totalMerchY, rightTablePriceX, totalGuaranteedY);
   doc.setTextColor(...black);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
@@ -488,9 +532,8 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   doc.text(formatMoney(dynamicTotalMerchandise), rightX + colWidth - 4, totalMerchY + 11, { align: 'right' });
 
   // TOTAL GUARANTEED FUNERAL PRICE (Green Highlight Box) - Full Width across both columns
-  const totalGuaranteedY = startGridY + colHeight - 16;
   doc.setFillColor(...lightGreenBg);
-  doc.rect(margin, totalGuaranteedY, contentWidth, 16, 'F');
+  doc.rect(margin, totalGuaranteedY, contentWidth, guaranteedRowH, 'F');
   doc.setDrawColor(...black);
   doc.line(margin, totalGuaranteedY, margin + contentWidth, totalGuaranteedY);
   doc.line(rightTablePriceX, totalGuaranteedY, rightTablePriceX, startGridY + colHeight);
@@ -503,8 +546,53 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
 
   y = startGridY + colHeight + 8;
 
-  // ================= 4. NON-GUARANTEED CASH ADVANCE ITEMS SECTION (DYNAMIC) =================
-  const nonGBoxH = 68;
+  // ================= 4. NON-GUARANTEED CASH ADVANCE ITEMS SECTION (DYNAMIC HEIGHT) =================
+  const nonGColW = contentWidth / 2;
+  const nonGHeaderH = 21;
+  const nonGFooterH = 16;
+
+  // Combine dynamic selected non-guaranteed add-ons and custom manual items
+  const allNonGuaranteedItems = [
+    ...dynamicSelectedAddons.map(addon => {
+      const aName = typeof addon === 'string'
+        ? (isEs ? t(addon, 'es') : addon)
+        : (getLocalizedText(addon, 'name', isEs ? 'es' : 'en') || addon.name || 'Add-on Item');
+      const aPrice = typeof addon === 'object' ? Number(addon.totalPrice ?? addon.price ?? 0) : 0;
+      const isIncluded = typeof addon === 'object' ? Boolean(addon.isIncluded) : false;
+      return { name: aName, price: aPrice, isIncluded };
+    }),
+    ...customNonGuaranteedItems.map(it => ({ ...it, isIncluded: false }))
+  ];
+
+  // Measure left subcolumn rows (all non-guaranteed items, one clean row each)
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  const nonGItemMaxW = nonGColW - priceColW - 8;
+  const measuredNonGItems = allNonGuaranteedItems.length > 0
+    ? allNonGuaranteedItems.map((it) => {
+        const wrapped = doc.splitTextToSize(String(it.name || ''), nonGItemMaxW);
+        const height = Math.max(15.5, wrapped.length * 8.5 + 7);
+        return { ...it, wrapped, height };
+      })
+    : [{
+        name: isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected',
+        wrapped: [isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected'],
+        price: 0,
+        isEmpty: true,
+        height: 16,
+      }];
+
+  const leftNonGRowsH = measuredNonGItems.reduce((sum, it) => sum + it.height, 0);
+  const rightNonGRowsH = guaranteedAddonsTax > 0 ? 22 : 16;
+  const nonGInnerH = Math.max(32, leftNonGRowsH, rightNonGRowsH);
+  const nonGBoxH = nonGHeaderH + nonGInnerH + nonGFooterH;
+
+  // Page-overflow safeguard before drawing Non-Guaranteed section
+  if (y + nonGBoxH > pageHeight - margin) {
+    doc.addPage();
+    y = margin;
+  }
+
   doc.setDrawColor(...black);
   doc.setLineWidth(1);
   doc.rect(margin, y, contentWidth, nonGBoxH);
@@ -530,59 +618,55 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     y + 17,
     { align: 'center' }
   );
-  doc.line(margin, y + 21, margin + contentWidth, y + 21);
+  doc.line(margin, y + nonGHeaderH, margin + contentWidth, y + nonGHeaderH);
 
   // Subcolumns
-  const nonGColW = contentWidth / 2;
-  const nonGInnerY = y + 21;
-  const nonGInnerH = 32;
-
+  const nonGInnerY = y + nonGHeaderH;
   doc.line(margin + nonGColW, nonGInnerY, margin + nonGColW, nonGInnerY + nonGInnerH);
-
-  // Combine dynamic selected add-ons and custom manual items for cash advance items listing
-  const allNonGuaranteedItems = [
-    ...dynamicSelectedAddons.map(addon => {
-      const aName = typeof addon === 'string'
-        ? (isEs ? t(addon, 'es') : addon)
-        : (getLocalizedText(addon, 'name', isEs ? 'es' : 'en') || addon.name || 'Add-on Item');
-      const aPrice = typeof addon === 'object' && addon.price !== undefined ? Number(addon.price) : 0;
-      return { name: aName, price: aPrice };
-    }),
-    ...customNonGuaranteedItems
-  ];
 
   // Left subcolumn: Step 5 Non-Guaranteed Addons & Custom Items
   doc.line(margin + nonGColW - priceColW, nonGInnerY, margin + nonGColW - priceColW, nonGInnerY + nonGInnerH);
 
-  if (allNonGuaranteedItems.length > 0) {
-    const item1 = allNonGuaranteedItems[0];
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.text(item1.name, margin + 4, nonGInnerY + 11, { maxWidth: nonGColW - priceColW - 6 });
-    doc.setFont('helvetica', 'bold');
-    doc.text(formatCatalogPrice(item1.price), margin + nonGColW - 4, nonGInnerY + 11, { align: 'right' });
-  }
+  let nonGLeftY = nonGInnerY;
+  measuredNonGItems.forEach((item, idx) => {
+    if (item.isEmpty) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(6.5);
+      doc.setTextColor(...mutedGray);
+      doc.text(item.wrapped, margin + 4, nonGLeftY + 11);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...black);
+      doc.text('$0.00', margin + nonGColW - 4, nonGLeftY + 11, { align: 'right' });
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(...black);
+      doc.text(item.wrapped, margin + 4, nonGLeftY + 10.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text(formatCatalogPrice(item.price, item.isIncluded), margin + nonGColW - 4, nonGLeftY + 10.5, { align: 'right' });
+    }
 
-  if (allNonGuaranteedItems.length > 1) {
-    const item2 = allNonGuaranteedItems[1];
-    doc.line(margin, nonGInnerY + 16, margin + nonGColW, nonGInnerY + 16);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.text(item2.name, margin + 4, nonGInnerY + 26, { maxWidth: nonGColW - priceColW - 6 });
-    doc.setFont('helvetica', 'bold');
-    doc.text(formatCatalogPrice(item2.price), margin + nonGColW - 4, nonGInnerY + 26, { align: 'right' });
-  }
+    if (idx < measuredNonGItems.length - 1) {
+      doc.setDrawColor(...borderLight);
+      doc.setLineWidth(0.5);
+      doc.line(margin, nonGLeftY + item.height, margin + nonGColW, nonGLeftY + item.height);
+    }
+    nonGLeftY += item.height;
+  });
 
-  // Right subcolumn: Sales Tax & additional dynamic/custom non-guaranteed items
+  // Right subcolumn: Sales Tax
   const rightNonGX = margin + nonGColW;
+  doc.setDrawColor(...black);
+  doc.setLineWidth(1);
   doc.line(margin + contentWidth - priceColW, nonGInnerY, margin + contentWidth - priceColW, nonGInnerY + nonGInnerH);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
+  doc.setTextColor(...black);
   doc.text(
     isEs ? `Impuesto sobre Ventas (${taxRatePercent}%)` : `Sales Tax (${taxRatePercent}%)`,
     rightNonGX + 4,
-    nonGInnerY + (guaranteedAddonsTax > 0 ? 8.5 : 11)
+    nonGInnerY + (guaranteedAddonsTax > 0 ? 9 : 11)
   );
   doc.setFont('helvetica', 'bold');
   doc.text(formatMoney(dynamicSalesTax), margin + contentWidth - 4, nonGInnerY + 11, { align: 'right' });
@@ -596,26 +680,16 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
         ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
         : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`,
       rightNonGX + 4,
-      nonGInnerY + 15
+      nonGInnerY + 16.5,
+      { maxWidth: nonGColW - priceColW - 6 }
     );
     doc.setTextColor(...black);
   }
 
-  if (allNonGuaranteedItems.length > 2) {
-    const remainingItems = allNonGuaranteedItems.slice(2);
-    const combinedName = remainingItems.map(it => it.name).join('; ');
-    const combinedPrice = remainingItems.reduce((sum, it) => sum + it.price, 0);
-
-    doc.line(rightNonGX, nonGInnerY + 16, margin + contentWidth, nonGInnerY + 16);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.text(combinedName, rightNonGX + 4, nonGInnerY + 26, { maxWidth: nonGColW - priceColW - 6 });
-    doc.setFont('helvetica', 'bold');
-    doc.text(formatCatalogPrice(combinedPrice), margin + contentWidth - 4, nonGInnerY + 26, { align: 'right' });
-  }
-
   // TOTAL NON-GUARANTEED CASH ADVANCE ITEMS Footer
   const nonGFooterY = nonGInnerY + nonGInnerH;
+  doc.setDrawColor(...black);
+  doc.setLineWidth(1);
   doc.line(margin, nonGFooterY, margin + contentWidth, nonGFooterY);
   doc.line(margin + contentWidth - priceColW, nonGFooterY, margin + contentWidth - priceColW, y + nonGBoxH);
   doc.setFont('helvetica', 'bold');
@@ -628,6 +702,12 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   doc.text(formatMoney(dynamicTotalNonGuaranteed), margin + contentWidth - 4, nonGFooterY + 11, { align: 'right' });
 
   y += nonGBoxH + 8;
+
+  // Page-overflow safeguard before Grand Total + Signature Block + Draft Notice (20 + 8 + 82 + 24 = 134pt)
+  if (y + 134 > pageHeight - margin) {
+    doc.addPage();
+    y = margin;
+  }
 
   // ================= 5. GRAND TOTAL BOX (THICK BORDER) =================
   doc.setDrawColor(...black);

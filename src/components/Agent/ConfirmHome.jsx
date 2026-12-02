@@ -160,7 +160,12 @@ export default function ConfirmHome({ onBack, onContinue }) {
   };
 
   const locationsCount = rawChapels.length > 0 ? rawChapels.length : 1;
-  const taxRate = home.tax !== undefined ? home.tax : 0;
+  const taxRate =
+    home.taxRate !== undefined && home.taxRate !== null && !isNaN(Number(home.taxRate))
+      ? Number(home.taxRate)
+      : (quote?.taxRate !== undefined && quote?.taxRate !== null && !isNaN(Number(quote.taxRate))
+          ? Number(quote.taxRate)
+          : 11);
 
   const imageUrl =
     home.imageUrl ||

@@ -106,14 +106,13 @@ export default function QuoteSummary({ onBack, onContinue }) {
     : '';
   const dynamicModel = hasSelectedCasket && casket ? (casket.modelNumber || casket.model || '') : '';
 
-  // Guaranteed Add-ons from Step 5 (strictly based on isGuaranteedItem, e.g. Guaranteed Merchandise with 11% tax)
-  const guaranteedAddons = (Array.isArray(quote.guaranteedAddons) && quote.guaranteedAddons.length > 0
+  // Guaranteed Add-ons from Step 5 (strictly based on isGuaranteedItem; excludes non-guaranteed items & Memorial Package)
+  const rawGuaranteedCandidates = Array.isArray(quote.guaranteedAddons) && quote.guaranteedAddons.length > 0
     ? quote.guaranteedAddons
-    : (Array.isArray(quote.selectedAddonObjects)
-        ? quote.selectedAddonObjects
-        : (quote.addons?.includes('memorial')
-            ? [{ id: 'memorial', name: 'Memorial package — guest book, memorial cards & video', price: 395, unitPrice: 395, quantity: 1, totalPrice: 395, isGuaranteed: true }]
-            : []))).filter(isGuaranteedItem);
+    : (Array.isArray(quote.selectedAddonObjects) ? quote.selectedAddonObjects : []);
+
+  const guaranteedAddons = rawGuaranteedCandidates.filter(isGuaranteedItem);
+  const reclassifiedNonGuaranteed = rawGuaranteedCandidates.filter(a => a && !isGuaranteedItem(a));
 
   const guaranteedAddonsTotal = guaranteedAddons.reduce(
     (sum, a) => sum + Number(a.totalPrice ?? a.price ?? 0),
@@ -128,23 +127,30 @@ export default function QuoteSummary({ onBack, onContinue }) {
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
   // Non-Guaranteed Cash Advance Items:
-  // 1. Dynamic Selected Non-Guaranteed Add-ons from Step 5 (Flowers, Dove release, Music, etc.)
-  const dynamicSelectedAddons = (Array.isArray(quote.nonGuaranteedAddons) && quote.nonGuaranteedAddons.length > 0
+  // 1. Dynamic Selected Non-Guaranteed Add-ons from Step 5 (Flowers, Dove release, Music, Memorial Package, etc.)
+  const baseNonGuaranteed = Array.isArray(quote.nonGuaranteedAddons) && quote.nonGuaranteedAddons.length > 0
     ? quote.nonGuaranteedAddons
-    : (Array.isArray(calculation.addedAddons) ? calculation.addedAddons : (quote.selectedAddonObjects || [])))
+    : (Array.isArray(calculation.addedAddons) ? calculation.addedAddons : (quote.selectedAddonObjects || []));
+
+  const seenNonGKeys = new Set();
+  const dynamicSelectedAddons = [...baseNonGuaranteed, ...reclassifiedNonGuaranteed]
     .filter(addon => {
-      const aPrice = typeof addon === 'object' && addon.price !== undefined ? Number(addon.price) : 0;
+      if (!addon) return false;
+      const aPrice = typeof addon === 'object' && addon.price !== undefined ? Number(addon.totalPrice ?? addon.price) : 0;
       const aName = typeof addon === 'string' ? addon : (addon.name || '');
       const aId = typeof addon === 'object' && addon.id ? String(addon.id) : '';
       if (aPrice < 0) return false;
       if (aName.startsWith('western_') || aName.startsWith('felipe_')) return false;
       if (aId.startsWith('western_') || aId.startsWith('felipe_')) return false;
       if (isGuaranteedItem(addon)) return false;
+      const dedupKey = (aId || aName).toLowerCase();
+      if (dedupKey && seenNonGKeys.has(dedupKey)) return false;
+      if (dedupKey) seenNonGKeys.add(dedupKey);
       return true;
     });
 
   const dynamicAddonsTotal = dynamicSelectedAddons.reduce(
-    (sum, a) => sum + (typeof a === 'object' && a.price !== undefined ? Number(a.price) : 0),
+    (sum, a) => sum + (typeof a === 'object' ? Number(a.totalPrice ?? a.price ?? 0) : 0),
     0
   );
 

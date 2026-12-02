@@ -112,9 +112,32 @@ export function getLocalizedText(item, field, currentLang = 'en') {
   return isEs ? t(defaultVal, 'es') : defaultVal;
 }
 
+// Identify "Memorial Package" items so they are consistently treated as Non-Guaranteed Cash Advance items
+export function isMemorialPackageItem(item) {
+  if (!item) return false;
+  if (typeof item === 'string') {
+    const s = item.trim().toLowerCase();
+    return s === 'memorial' || s === 'memorial_package' || s.includes('memorial package') || s.includes('paquete memorial');
+  }
+  const id = String(item.id || item._id || '').trim().toLowerCase();
+  const name = String(item.name || item.itemName || '').trim().toLowerCase();
+  const nameEs = String(item.name_es || item.itemName_es || '').trim().toLowerCase();
+  return (
+    id === 'memorial' ||
+    id === 'memorial_package' ||
+    name.includes('memorial package') ||
+    nameEs.includes('paquete memorial')
+  );
+}
+
 // Strict classification helper for Guaranteed Merchandise vs Non-Guaranteed Cash Advance items
 export function isGuaranteedItem(item) {
   if (!item) return false;
+
+  // Memorial Package is always classified as a Non-Guaranteed Cash Advance item (never Section II Merchandise)
+  if (isMemorialPackageItem(item)) {
+    return false;
+  }
 
   // 1. STRICT CATEGORY / TYPE PRIORITY
   // Check category and type fields from database / item object
@@ -128,7 +151,8 @@ export function isGuaranteedItem(item) {
     cat.includes('cash advance') ||
     type.includes('non') ||
     type.includes('cash_advance') ||
-    type.includes('cash advance')
+    type.includes('cash advance') ||
+    item.isGuaranteed === false
   ) {
     return false;
   }
@@ -144,14 +168,7 @@ export function isGuaranteedItem(item) {
     return true;
   }
 
-  if (item.isGuaranteed === false) {
-    return false;
-  }
-
-  // 2. FALLBACK ONLY IF CATEGORY/TYPE IS NOT EXPLICITLY SET (e.g. legacy static items)
-  const id = String(item.id || '').toLowerCase();
-  const name = String(item.name || item.itemName || '').toLowerCase();
-  return id === 'memorial' || name.includes('memorial package');
+  return false;
 }
 
 // Check if service requires a casket
@@ -478,61 +495,64 @@ export function calculateQuote(q, db) {
   const flowersQty = flower ? Math.max(1, Math.floor(Number(q.flowersQty) || 1)) : 0;
   const escortQty = escorts ? Math.max(h === 'felipe' ? 2 : 1, Math.floor(Number(q.escortQty) || 1)) : 0;
 
-  // Separate Guaranteed Add-ons (strictly based on isGuaranteedItem, e.g. Guaranteed Merchandise with 11% tax)
-  const guaranteedAddons = (Array.isArray(q.guaranteedAddons) && q.guaranteedAddons.length > 0
+  // Separate Guaranteed Add-ons (strictly based on isGuaranteedItem; excludes non-guaranteed items & Memorial Package)
+  const rawGuaranteedCandidates = Array.isArray(q.guaranteedAddons) && q.guaranteedAddons.length > 0
     ? q.guaranteedAddons
-    : (Array.isArray(q.selectedAddonObjects)
-        ? q.selectedAddonObjects
-        : (selectedAddonIds.includes('memorial')
-            ? [{ id: 'memorial', name: 'Memorial package — guest book, memorial cards & video', price: 395, unitPrice: 395, quantity: 1, totalPrice: 395, isGuaranteed: true }]
-            : []))).filter(isGuaranteedItem);
+    : (Array.isArray(q.selectedAddonObjects) ? q.selectedAddonObjects : []);
+
+  const guaranteedAddons = rawGuaranteedCandidates.filter(isGuaranteedItem);
+  const reclassifiedAsNonGuaranteed = rawGuaranteedCandidates.filter(a => a && !isGuaranteedItem(a));
 
   const guaranteedAddonsBasePrice = guaranteedAddons.reduce((tot, a) => tot + Number(a.totalPrice ?? a.price ?? 0), 0);
   const guaranteedAddonsTax = Math.round(guaranteedAddonsBasePrice * taxRateMultiplier * 100) / 100;
 
-  // Breakdown of user non-guaranteed add-ons (strictly excluding guaranteed items)
+  // Breakdown of user non-guaranteed add-ons (strictly excluding guaranteed items, preserving any reclassified items)
   let added = [];
-  if (Array.isArray(q.nonGuaranteedAddons) && q.nonGuaranteedAddons.length > 0) {
-    added = q.nonGuaranteedAddons
-      .filter(a => Number(a.totalPrice ?? a.price ?? 0) >= 0 && !String(a.id || '').startsWith('western_') && !isGuaranteedItem(a))
-      .map(a => {
-        const qty = Number(a.quantity) || 1;
-        const unit = Number(a.unitPrice ?? (a.quantity ? (a.price / a.quantity) : a.price) ?? 0);
-        const total = Number(a.totalPrice ?? (qty * unit) ?? a.price ?? 0);
-        return {
-          id: a.id,
-          name: qty > 1 ? `${a.name} (${qty} × ${formatCatalogPrice(unit, a.isIncluded)})` : a.name,
-          price: total,
-          unitPrice: unit,
-          quantity: qty,
-          taxable: false,
-          isGuaranteed: false,
-          isIncluded: Boolean(a.isIncluded),
-        };
-      });
+  const normalizeNonGuaranteedAddon = (a) => {
+    const qty = Number(a.quantity) || 1;
+    const unit = Number(a.unitPrice ?? (a.quantity ? (a.price / a.quantity) : a.price) ?? 0);
+    const total = Number(a.totalPrice ?? (qty * unit) ?? a.price ?? 0);
+    return {
+      id: a.id,
+      name: qty > 1 ? `${a.name} (${qty} × ${formatCatalogPrice(unit, a.isIncluded)})` : a.name,
+      price: total,
+      unitPrice: unit,
+      quantity: qty,
+      taxable: false,
+      isGuaranteed: false,
+      isIncluded: Boolean(a.isIncluded),
+    };
+  };
+
+  if (
+    (Array.isArray(q.nonGuaranteedAddons) && q.nonGuaranteedAddons.length > 0) ||
+    reclassifiedAsNonGuaranteed.length > 0
+  ) {
+    const combinedNonG = [
+      ...(Array.isArray(q.nonGuaranteedAddons) ? q.nonGuaranteedAddons : []),
+      ...reclassifiedAsNonGuaranteed
+    ];
+    const seenKeys = new Set();
+    added = combinedNonG
+      .filter(a => {
+        if (!a) return false;
+        if (Number(a.totalPrice ?? a.price ?? 0) < 0) return false;
+        if (String(a.id || '').startsWith('western_')) return false;
+        if (isGuaranteedItem(a)) return false;
+        const key = String(a.id || a._id || a.name || '').toLowerCase();
+        if (key && seenKeys.has(key)) return false;
+        if (key) seenKeys.add(key);
+        return true;
+      })
+      .map(normalizeNonGuaranteedAddon);
   } else if (Array.isArray(q.selectedAddonObjects) && q.selectedAddonObjects.length > 0) {
     added = q.selectedAddonObjects
       .filter(a => Number(a.totalPrice ?? a.price ?? 0) >= 0 && !String(a.id || '').startsWith('western_') && !isGuaranteedItem(a))
-      .map(a => {
-        const qty = Number(a.quantity) || 1;
-        const unit = Number(a.unitPrice ?? (a.quantity ? (a.price / a.quantity) : a.price) ?? 0);
-        const total = Number(a.totalPrice ?? (qty * unit) ?? a.price ?? 0);
-        return {
-          id: a.id,
-          name: qty > 1 ? `${a.name} (${qty} × ${formatCatalogPrice(unit, a.isIncluded)})` : a.name,
-          price: total,
-          unitPrice: unit,
-          quantity: qty,
-          taxable: false,
-          isGuaranteed: false,
-          isIncluded: Boolean(a.isIncluded),
-        };
-      });
+      .map(normalizeNonGuaranteedAddon);
   } else {
     added = activeAddons
       .filter(a =>
         !['flowers', 'murillo_flowers', 'felipe_flowers', 'escorts', 'murillo_escort', 'air_tray'].includes(a.id) &&
-        (a.id !== 'memorial' || !isGuaranteedItem(a)) &&
         !a.id.startsWith('western_') &&
         !a.id.startsWith('felipe_') &&
         !isGuaranteedItem(a)

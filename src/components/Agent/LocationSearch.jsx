@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuote } from '../../context/QuoteContext.jsx';
 import Button from '../common/Button.jsx';
@@ -116,6 +116,81 @@ export default function LocationSearch({ onContinue }) {
     selectedFuneralHome?._id || selectedFuneralHome?.id || quote.home || ''
   );
 
+  // Nearby US ZIP code radius search state (15 miles)
+  const NEARBY_RADIUS_MILES = 15;
+  const [nearbyResults, setNearbyResults] = useState(null);
+  const [nearbyMeta, setNearbyMeta] = useState(null);
+  const [isSearchingNearby, setIsSearchingNearby] = useState(false);
+  const [nearbyError, setNearbyError] = useState(null);
+  const nearbyRequestIdRef = useRef(0);
+
+  const isZipRadiusFilter = searchFilter === 'ZIP code' || searchFilter === 'Within 15 miles';
+
+  const extractFiveDigitZip = (value) => {
+    const match = String(value || '').trim().match(/^(\d{5})(?:-\d{4})?$/);
+    return match ? match[1] : '';
+  };
+
+  const fetchNearbyHomes = useCallback(async (zip5) => {
+    const reqId = ++nearbyRequestIdRef.current;
+    setIsSearchingNearby(true);
+    setNearbyError(null);
+    try {
+      const response = await api.get('/funeral-homes/nearby', {
+        params: { zip: zip5, radius: NEARBY_RADIUS_MILES }
+      });
+      if (reqId !== nearbyRequestIdRef.current) return;
+
+      const data = response.data || {};
+      const results = Array.isArray(data)
+        ? data
+        : (Array.isArray(data.results) ? data.results : []);
+      const validZip = Array.isArray(data) ? true : data.validZip !== false;
+
+      setNearbyResults(results);
+      setNearbyMeta({
+        zip: data.zip || zip5,
+        validZip,
+        radius: Number(data.radius) || NEARBY_RADIUS_MILES,
+        city: data.city || '',
+        state: data.state || ''
+      });
+    } catch (err) {
+      if (reqId !== nearbyRequestIdRef.current) return;
+      console.error('[LocationSearch] Nearby ZIP search failed:', err);
+      setNearbyResults(null);
+      setNearbyMeta(null);
+      setNearbyError(
+        lang === 'es'
+          ? 'No se pudo completar la búsqueda por código postal. Intente nuevamente.'
+          : 'Unable to complete ZIP code distance search. Please try again.'
+      );
+    } finally {
+      if (reqId === nearbyRequestIdRef.current) {
+        setIsSearchingNearby(false);
+      }
+    }
+  }, [lang]);
+
+  // Trigger debounced nearby API search when a 5-digit US ZIP is entered under ZIP code or Within 15 miles
+  useEffect(() => {
+    const zip5 = extractFiveDigitZip(searchQuery);
+    if (!isZipRadiusFilter || !zip5) {
+      nearbyRequestIdRef.current += 1;
+      setNearbyResults(null);
+      setNearbyMeta(null);
+      setNearbyError(null);
+      setIsSearchingNearby(false);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetchNearbyHomes(zip5);
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [isZipRadiusFilter, searchQuery, fetchNearbyHomes]);
+
   const allHomes = useMemo(() => {
     if (Array.isArray(funeralHomes) && funeralHomes.length > 0) return funeralHomes;
     if (Array.isArray(db?.homes) && db.homes.length > 0) return db.homes;
@@ -142,6 +217,20 @@ export default function LocationSearch({ onContinue }) {
       return;
     }
     setHasSearched(true);
+
+    if (isZipRadiusFilter) {
+      const zip5 = extractFiveDigitZip(q);
+      if (zip5) {
+        fetchNearbyHomes(zip5);
+      } else if (searchFilter === 'Within 15 miles') {
+        addToast(
+          lang === 'es'
+            ? 'Por favor ingrese un código postal válido de 5 dígitos.'
+            : 'Please enter a valid 5-digit US ZIP code.',
+          'info'
+        );
+      }
+    }
   };
 
   // Filtered results based on criteria
@@ -150,6 +239,10 @@ export default function LocationSearch({ onContinue }) {
     if (!q) {
       // If not explicitly searched yet, show all available homes
       return allHomes;
+    }
+
+    if (isZipRadiusFilter && nearbyResults !== null) {
+      return nearbyResults;
     }
 
     return allHomes.filter(home => {
@@ -184,12 +277,11 @@ export default function LocationSearch({ onContinue }) {
         return matchesMain || matchesChapels || matchesBranches || generalMatch;
       }
 
-      if (searchFilter === 'Within 15 or 20 km') {
-        const matchesCity = homeCity.includes(q) || chapels.some(c => (c.city || '').toLowerCase().includes(q)) || branches.some(b => (b.city || '').toLowerCase().includes(q));
+      if (searchFilter === 'Within 15 miles') {
         const matchesZip = homeZip.includes(q) || chapels.some(c => String(c.zip || '').toLowerCase().includes(q)) || branches.some(b => String(b.zipCode || b.zip || '').toLowerCase().includes(q));
-        const matchesCounty = homeCounty.includes(q) || chapels.some(c => (c.county || '').toLowerCase().includes(q)) || branches.some(b => (b.county || '').toLowerCase().includes(q));
+        const matchesCity = homeCity.includes(q) || chapels.some(c => (c.city || '').toLowerCase().includes(q)) || branches.some(b => (b.city || '').toLowerCase().includes(q));
         const matchesAddr = homeAddress.includes(q) || branches.some(b => (b.streetAddress || b.address || '').toLowerCase().includes(q));
-        return matchesCity || matchesZip || matchesCounty || matchesAddr;
+        return matchesZip || matchesCity || matchesAddr;
       }
 
       if (searchFilter === 'Funeral home name') {
@@ -201,7 +293,7 @@ export default function LocationSearch({ onContinue }) {
       const matchesBranches = branches.some(b => (b.city || '').toLowerCase().includes(q) || (b.branchName || b.name || '').toLowerCase().includes(q));
       return homeName.includes(q) || homeCity.includes(q) || matchesChapels || matchesBranches;
     });
-  }, [allHomes, searchQuery, searchFilter]);
+  }, [allHomes, searchQuery, searchFilter, isZipRadiusFilter, nearbyResults]);
 
   const handleSelectHome = (home) => {
     const homeId = home._id || home.id;
@@ -270,7 +362,7 @@ export default function LocationSearch({ onContinue }) {
             <option value="City">{lang === 'es' ? 'Ciudad' : 'City'}</option>
             <option value="ZIP code">{lang === 'es' ? 'Código postal' : 'ZIP code'}</option>
             <option value="County">{lang === 'es' ? 'Condado' : 'County'}</option>
-            <option value="Within 15 or 20 km">{lang === 'es' ? 'En un radio de 15-20 km' : 'Within 15 or 20 km'}</option>
+            <option value="Within 15 miles">{lang === 'es' ? 'En un radio de 15 millas' : 'Within 15 miles'}</option>
             <option value="Funeral home name">{lang === 'es' ? 'Nombre de la funeraria' : 'Funeral home name'}</option>
           </select>
         </div>
@@ -283,14 +375,14 @@ export default function LocationSearch({ onContinue }) {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               searchFilter === 'City'
-                ? 'e.g. Los Angeles, Ontario, Van Nuys...'
+                ? (lang === 'es' ? 'ej. Los Angeles, Ontario, Van Nuys...' : 'e.g. Los Angeles, Ontario, Van Nuys...')
                 : searchFilter === 'ZIP code'
-                ? 'e.g. 90011, 91762, 90033...'
+                ? (lang === 'es' ? 'Ingrese código postal de 5 dígitos...' : 'Enter 5-digit ZIP code...')
                 : searchFilter === 'County'
-                ? 'e.g. Los Angeles, San Diego, San Bernardino...'
-                : searchFilter === 'Within 15 or 20 km'
-                ? 'Enter city, ZIP code or radius area...'
-                : 'e.g. Optima, Western, Felipe Bagues...'
+                ? (lang === 'es' ? 'ej. Los Angeles, San Diego, San Bernardino...' : 'e.g. Los Angeles, San Diego, San Bernardino...')
+                : searchFilter === 'Within 15 miles'
+                ? (lang === 'es' ? 'Ingrese código postal de 5 dígitos...' : 'Enter 5-digit ZIP code...')
+                : (lang === 'es' ? 'ej. Optima, Western, Felipe Bagues...' : 'e.g. Optima, Western, Felipe Bagues...')
             }
             className="form-input"
             style={{
@@ -370,6 +462,85 @@ export default function LocationSearch({ onContinue }) {
         </div>
       )}
 
+      {/* Nearby ZIP Radius Search Indicator */}
+      {isSearchingNearby && (
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '6px 14px',
+            backgroundColor: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '20px',
+            color: '#1d4ed8',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            marginBottom: '16px',
+          }}
+        >
+          <div
+            className="app-spinner"
+            style={{
+              width: '13px',
+              height: '13px',
+              borderWidth: '2px',
+              borderColor: '#93c5fd',
+              borderTopColor: '#1d4ed8',
+            }}
+          />
+          <span>
+            {lang === 'es'
+              ? `Buscando funerarias dentro de ${NEARBY_RADIUS_MILES} millas...`
+              : `Searching funeral homes within ${NEARBY_RADIUS_MILES} miles...`}
+          </span>
+        </div>
+      )}
+
+      {/* Nearby ZIP Radius Search Summary Banner */}
+      {!isSearchingNearby && isZipRadiusFilter && nearbyMeta?.validZip && filteredHomes.length > 0 && (
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '6px 14px',
+            backgroundColor: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: '20px',
+            color: '#15803d',
+            fontSize: '12.5px',
+            fontWeight: 650,
+            marginBottom: '16px',
+          }}
+        >
+          <span>📍</span>
+          <span>
+            {lang === 'es'
+              ? `Mostrando ${filteredHomes.length} funeraria${filteredHomes.length === 1 ? '' : 's'} dentro de ${nearbyMeta.radius} millas de ${nearbyMeta.zip}${nearbyMeta.city ? ` (${nearbyMeta.city}, ${nearbyMeta.state})` : ''}`
+              : `Showing ${filteredHomes.length} funeral home${filteredHomes.length === 1 ? '' : 's'} within ${nearbyMeta.radius} miles of ZIP ${nearbyMeta.zip}${nearbyMeta.city ? ` (${nearbyMeta.city}, ${nearbyMeta.state})` : ''}`}
+          </span>
+        </div>
+      )}
+
+      {/* Nearby Search Error Notice */}
+      {nearbyError && !isSearchingNearby && (
+        <div
+          style={{
+            backgroundColor: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            color: '#991b1b',
+            fontSize: '13px',
+            fontWeight: 600,
+            marginBottom: '16px',
+          }}
+        >
+          ⚠️ {nearbyError}
+        </div>
+      )}
+
       {/* Results Grid */}
       {filteredHomes.length > 0 ? (
         <div
@@ -388,6 +559,11 @@ export default function LocationSearch({ onContinue }) {
             const locationLine = getHomeLocationLine(home, lang, searchQuery);
             const noteText = home.customNote || home.program || '';
             const noteColor = home.noteColor || '#008000';
+            const hasDistance =
+              home.distanceMiles !== undefined &&
+              home.distanceMiles !== null &&
+              !isNaN(Number(home.distanceMiles));
+            const distanceVal = hasDistance ? Number(home.distanceMiles) : null;
 
             return (
               <div
@@ -529,6 +705,32 @@ export default function LocationSearch({ onContinue }) {
                     >
                       {locationLine}
                     </div>
+
+                    {/* Distance badge when matched by ZIP radius search */}
+                    {hasDistance && (
+                      <div style={{ marginTop: '6px' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            backgroundColor: '#eff6ff',
+                            color: '#1d4ed8',
+                            border: '1px solid #bfdbfe',
+                            borderRadius: '12px',
+                            padding: '2px 9px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            letterSpacing: '0.01em',
+                          }}
+                        >
+                          📍{' '}
+                          {lang === 'es'
+                            ? `${distanceVal} ${distanceVal === 1 ? 'milla' : 'millas'}`
+                            : `${distanceVal} ${distanceVal === 1 ? 'mile' : 'miles'} away`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -553,19 +755,27 @@ export default function LocationSearch({ onContinue }) {
             );
           })}
         </div>
-      ) : (
+      ) : !isSearchingNearby ? (
         <div style={{ textAlign: 'center', padding: '48px 20px', color: '#64748b' }}>
           <div style={{ fontSize: '32px', marginBottom: '10px' }}>🔍</div>
           <div style={{ fontSize: '17px', fontWeight: 700, color: '#183655', marginBottom: '6px' }}>
             {lang === 'es' ? 'No se encontraron funerarias' : 'No funeral homes found'}
           </div>
-          <div style={{ fontSize: '13.5px', color: '#67788e', maxWidth: '440px', margin: '0 auto' }}>
-            {lang === 'es'
-              ? `No se encontraron resultados para "${searchQuery}" bajo ${searchFilter}. Intente con otro término.`
-              : `No funeral homes match "${searchQuery}" under ${searchFilter}. Please try another location or term.`}
+          <div style={{ fontSize: '13.5px', color: '#67788e', maxWidth: '460px', margin: '0 auto', lineHeight: 1.5 }}>
+            {isZipRadiusFilter && nearbyMeta
+              ? nearbyMeta.validZip === false
+                ? (lang === 'es'
+                    ? `El código postal "${nearbyMeta.zip}" no se reconoció como un código postal válido de EE. UU. Verifique e intente nuevamente.`
+                    : `ZIP code "${nearbyMeta.zip}" was not recognized as a valid US ZIP code. Please check the ZIP and try again.`)
+                : (lang === 'es'
+                    ? `No se encontraron funerarias dentro de ${nearbyMeta.radius || NEARBY_RADIUS_MILES} millas del código postal ${nearbyMeta.zip}.`
+                    : `No funeral homes found within ${nearbyMeta.radius || NEARBY_RADIUS_MILES} miles of ZIP ${nearbyMeta.zip}.`)
+              : (lang === 'es'
+                  ? `No se encontraron resultados para "${searchQuery}" bajo ${searchFilter}. Intente con otro término.`
+                  : `No funeral homes match "${searchQuery}" under ${searchFilter}. Please try another location or term.`)}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Bottom Navigation Row */}
       <div
