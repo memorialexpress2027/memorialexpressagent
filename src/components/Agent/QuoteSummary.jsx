@@ -8,7 +8,7 @@ import { QuoteSummarySkeleton } from '../common/SkeletonLoader.jsx';
 
 export default function QuoteSummary({ onBack, onContinue }) {
   const { t } = useTranslation();
-  const { lang, quote, calculation, db, addToast, selectCasket, selectedCasket } = useQuote();
+  const { lang, quote, setQuote, calculation, db, addToast, selectCasket, selectedCasket } = useQuote();
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const isEs = lang === 'es';
@@ -154,9 +154,40 @@ export default function QuoteSummary({ onBack, onContinue }) {
     0
   );
 
-  // 2. Dynamic Sales Tax across all Section II (Merchandise) items: (casketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier
+  // 2. Dynamic Sales Tax across all Section II (Merchandise) items + optional Manual Tax ($)
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
-  const dynamicSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  const manualTax = Math.max(0, Math.round((Number(quote.manualTax) || 0) * 100) / 100);
+  const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
+
+  const salesTaxSubtext = (() => {
+    if (guaranteedAddonsTax > 0 && manualTax > 0) {
+      return isEs
+        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} de impuesto manual)`
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} manual tax)`;
+    }
+    if (guaranteedAddonsTax > 0) {
+      return isEs
+        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`;
+    }
+    if (manualTax > 0) {
+      return isEs
+        ? `(incluye ${formatMoney(manualTax)} de impuesto manual)`
+        : `(includes ${formatMoney(manualTax)} manual tax)`;
+    }
+    return '';
+  })();
+
+  const handleManualTaxChange = (rawVal) => {
+    if (rawVal === '') {
+      setQuote?.(prev => ({ ...prev, manualTax: '' }));
+      return;
+    }
+    const parsed = parseFloat(rawVal);
+    if (isNaN(parsed) || parsed < 0) return;
+    setQuote?.(prev => ({ ...prev, manualTax: rawVal }));
+  };
 
   // Custom manual non-guaranteed items from Step 5
   const customNonGuaranteedItems = (Array.isArray(quote.customNonGuaranteedItems)
@@ -244,6 +275,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
           customNonGuaranteedItems,
           guaranteedAddonsTotal,
           guaranteedAddonsTax,
+          manualTax,
           taxRate: taxRatePercent,
         },
         calculation: {
@@ -256,6 +288,8 @@ export default function QuoteSummary({ onBack, onContinue }) {
           guaranteedAddonsTotal,
           guaranteedAddonsTax,
           totalGuaranteed: dynamicTotalGuaranteed,
+          autoSalesTax,
+          manualTax,
           salesTax: dynamicSalesTax,
           casketSalesTax,
           dispositionPermitFee: 0,
@@ -915,13 +949,79 @@ export default function QuoteSummary({ onBack, onContinue }) {
                   <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
                     <td style={{ padding: '4px 6px' }}>
                       <div>{isEs ? `Impuesto sobre Ventas (${taxRatePercent}%)` : `Sales Tax (${taxRatePercent}%)`}</div>
-                      {guaranteedAddonsTax > 0 && (
+                      {salesTaxSubtext && (
                         <div style={{ fontSize: '9px', color: '#64748b', marginTop: '1px' }}>
-                          {isEs
-                            ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
-                            : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`}
+                          {salesTaxSubtext}
                         </div>
                       )}
+                      <div
+                        className="noprint no-print"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          marginTop: '5px',
+                          padding: '2px 6px',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '5px',
+                          fontSize: '9.5px',
+                          color: '#334155',
+                        }}
+                      >
+                        <label
+                          htmlFor="summary-manual-tax-input"
+                          style={{ fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer' }}
+                        >
+                          {isEs ? '+ Impuesto manual:' : '+ Manual tax:'}
+                        </label>
+                        <span style={{ fontWeight: 700, color: '#64748b' }}>$</span>
+                        <input
+                          id="summary-manual-tax-input"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={quote.manualTax !== undefined && quote.manualTax !== null ? quote.manualTax : ''}
+                          onWheel={(e) => e.target.blur()}
+                          onKeyDown={(e) => {
+                            if (e.key === '-' || e.key === 'e' || e.key === 'E') {
+                              e.preventDefault();
+                            }
+                          }}
+                          onChange={(e) => handleManualTaxChange(e.target.value)}
+                          style={{
+                            width: '62px',
+                            border: 'none',
+                            outline: 'none',
+                            backgroundColor: 'transparent',
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            color: '#0f172a',
+                            textAlign: 'right',
+                            padding: '1px 2px',
+                          }}
+                        />
+                        {quote.manualTax !== '' && quote.manualTax !== undefined && quote.manualTax !== null && Number(quote.manualTax) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleManualTaxChange('')}
+                            title={isEs ? 'Limpiar impuesto manual' : 'Clear manual tax'}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: '#94a3b8',
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              padding: '0 2px',
+                              lineHeight: 1,
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td
                       style={{
@@ -931,6 +1031,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
                         borderLeft: '1px solid #000000',
                         width: '85px',
                         whiteSpace: 'nowrap',
+                        verticalAlign: 'top',
                       }}
                     >
                       {formatMoney(dynamicSalesTax)}

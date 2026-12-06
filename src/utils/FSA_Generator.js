@@ -159,9 +159,15 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
-  // Sales tax across all Section II (Merchandise) items: Caskets and Guaranteed Merchandise
+  // Sales tax across all Section II (Merchandise) items + optional Manual Tax ($)
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
-  const dynamicSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  const rawManualTax =
+    quote?.manualTax !== undefined && quote?.manualTax !== null && quote?.manualTax !== ''
+      ? quote.manualTax
+      : calculation?.manualTax;
+  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
+  const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
 
   // Dynamic Selected Non-Guaranteed Add-ons (Flowers, Memorial Package, etc. - strictly excluding guaranteed items)
   const baseNonGuaranteed = Array.isArray(calculation?.addedAddons)
@@ -582,8 +588,37 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
         height: 16,
       }];
 
+  // Build localized Sales Tax subtext and pre-measure wrapped lines so right subcolumn never overlaps
+  const salesTaxSubtext = (() => {
+    if (guaranteedAddonsTax > 0 && manualTax > 0) {
+      return isEs
+        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} de impuesto manual)`
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} manual tax)`;
+    }
+    if (guaranteedAddonsTax > 0) {
+      return isEs
+        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`;
+    }
+    if (manualTax > 0) {
+      return isEs
+        ? `(incluye ${formatMoney(manualTax)} de impuesto manual)`
+        : `(includes ${formatMoney(manualTax)} manual tax)`;
+    }
+    return '';
+  })();
+
+  let salesTaxSubtextWrapped = [];
+  if (salesTaxSubtext) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(5.5);
+    salesTaxSubtextWrapped = doc.splitTextToSize(salesTaxSubtext, nonGColW - priceColW - 8);
+  }
+
   const leftNonGRowsH = measuredNonGItems.reduce((sum, it) => sum + it.height, 0);
-  const rightNonGRowsH = guaranteedAddonsTax > 0 ? 22 : 16;
+  const rightNonGRowsH = salesTaxSubtextWrapped.length > 0
+    ? Math.max(22, 14 + salesTaxSubtextWrapped.length * 7 + 4)
+    : 16;
   const nonGInnerH = Math.max(32, leftNonGRowsH, rightNonGRowsH);
   const nonGBoxH = nonGHeaderH + nonGInnerH + nonGFooterH;
 
@@ -666,22 +701,19 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   doc.text(
     isEs ? `Impuesto sobre Ventas (${taxRatePercent}%)` : `Sales Tax (${taxRatePercent}%)`,
     rightNonGX + 4,
-    nonGInnerY + (guaranteedAddonsTax > 0 ? 9 : 11)
+    nonGInnerY + (salesTaxSubtextWrapped.length > 0 ? 9 : 11)
   );
   doc.setFont('helvetica', 'bold');
   doc.text(formatMoney(dynamicSalesTax), margin + contentWidth - 4, nonGInnerY + 11, { align: 'right' });
 
-  if (guaranteedAddonsTax > 0) {
+  if (salesTaxSubtextWrapped.length > 0) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(5.5);
     doc.setTextColor(...mutedGray);
     doc.text(
-      isEs
-        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
-        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`,
+      salesTaxSubtextWrapped,
       rightNonGX + 4,
-      nonGInnerY + 16.5,
-      { maxWidth: nonGColW - priceColW - 6 }
+      nonGInnerY + 16
     );
     doc.setTextColor(...black);
   }

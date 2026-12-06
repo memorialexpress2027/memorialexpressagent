@@ -83,6 +83,7 @@ export function QuoteProvider({ children }) {
     ],
     guaranteedAddonsTotal: 0,
     guaranteedAddonsTax: 0,
+    manualTax: '',
     certs: 1,
     urnAllowance: '',
     airfarePrice: 1000,
@@ -254,6 +255,7 @@ export function QuoteProvider({ children }) {
       homeName: homeObj?.name || prev.homeName || '',
       selectedHomeObj: homeObj,
       taxRate: (homeObj?.taxRate !== undefined && homeObj?.taxRate !== null && !isNaN(Number(homeObj.taxRate))) ? Number(homeObj.taxRate) : 11,
+      manualTax: '',
       selectedChapel: null,
       selectedBranch: null,
       service: '',
@@ -367,6 +369,7 @@ export function QuoteProvider({ children }) {
         nonGuaranteedAddons: [],
         selectedAddonObjects: [],
         addonQuantities: {},
+        manualTax: '',
         urnAllowance,
         priceOverrides: {}
       };

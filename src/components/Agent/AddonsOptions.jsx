@@ -101,6 +101,28 @@ export default function AddonsOptions({ onBack, onContinue }) {
     });
   };
 
+  // Optional Manual Sales Tax ($) added on top of auto-calculated merchandise tax
+  const [manualTax, setManualTax] = useState(() => {
+    return quote?.manualTax !== undefined && quote?.manualTax !== null ? String(quote.manualTax) : '';
+  });
+
+  useEffect(() => {
+    const qVal = quote?.manualTax !== undefined && quote?.manualTax !== null ? String(quote.manualTax) : '';
+    setManualTax(qVal);
+  }, [quote?.manualTax]);
+
+  const handleManualTaxChange = (rawVal) => {
+    if (rawVal === '') {
+      setManualTax('');
+      setQuote(prev => ({ ...prev, manualTax: '' }));
+      return;
+    }
+    const parsed = parseFloat(rawVal);
+    if (isNaN(parsed) || parsed < 0) return;
+    setManualTax(rawVal);
+    setQuote(prev => ({ ...prev, manualTax: rawVal }));
+  };
+
   // Available add-ons list loaded strictly from live MongoDB database
   const [addonsList, setAddonsList] = useState([]);
   const [isSyncing, setIsSyncing] = useState(true);
@@ -372,16 +394,18 @@ export default function AddonsOptions({ onBack, onContinue }) {
     });
     nonGuaranteedSum += customSum;
 
-    const grandTotal = guaranteedSum + guaranteedTaxSum + nonGuaranteedSum;
+    const manualTaxNum = Math.max(0, Math.round((Number(manualTax) || 0) * 100) / 100);
+    const grandTotal = Math.round((guaranteedSum + guaranteedTaxSum + nonGuaranteedSum + manualTaxNum) * 100) / 100;
 
     return {
       guaranteedSum,
       guaranteedTaxSum,
+      manualTaxNum,
       nonGuaranteedSum,
       customSum,
       grandTotal,
     };
-  }, [selectedAddonIds, addonsList, addonQuantities, customPrices, customItems]);
+  }, [selectedAddonIds, addonsList, addonQuantities, customPrices, customItems, manualTax, taxRateMultiplier]);
 
   // Continue to Step 6: save payload distinctly into QuoteContext
   const handleContinue = () => {
@@ -468,6 +492,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
       filledCustomNonGuaranteedItems: filledCustomItems,
       guaranteedAddonsTotal,
       guaranteedAddonsTax,
+      manualTax: manualTax === '' ? '' : Math.max(0, Math.round((Number(manualTax) || 0) * 100) / 100),
       taxRate: taxRatePercent,
       nonGuaranteedAddonsTotal,
       addonsStepTotal: stepTotal.grandTotal,
@@ -1405,6 +1430,96 @@ export default function AddonsOptions({ onBack, onContinue }) {
             ))}
           </div>
         </div>
+
+        {/* Optional Manual Sales Tax ($) Input Card */}
+        <div
+          style={{
+            marginTop: '16px',
+            padding: '16px 18px',
+            backgroundColor: '#f8fafc',
+            border: '1.5px solid #cbd5e1',
+            borderRadius: '12px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '16px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ flex: 1, minWidth: '220px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '15px' }}>🧾</span>
+                <label
+                  htmlFor="manual-sales-tax-input"
+                  style={{ fontSize: '13.5px', fontWeight: 700, color: '#1e293b', cursor: 'pointer' }}
+                >
+                  {isEs ? 'Impuesto sobre Ventas Manual ($)' : 'Manual Sales Tax ($)'}
+                </label>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: '#64748b',
+                    backgroundColor: '#e2e8f0',
+                    padding: '1px 7px',
+                    borderRadius: '10px',
+                  }}
+                >
+                  {isEs ? 'Opcional' : 'Optional'}
+                </span>
+              </div>
+              <p style={{ fontSize: '12px', color: '#64748b', margin: '4px 0 0 0', lineHeight: 1.4 }}>
+                {isEs
+                  ? 'Se suma al impuesto de mercancía calculado automáticamente (ej. para ataúdes o contenedores incluidos de $0).'
+                  : 'Added on top of auto-calculated merchandise tax (e.g., for included $0 caskets or containers).'}
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                backgroundColor: '#ffffff',
+                border: Number(manualTax) > 0 ? '1.5px solid #183655' : '1px solid #cbd5e1',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                flexShrink: 0,
+              }}
+            >
+              <span style={{ fontWeight: 700, color: '#64748b', fontSize: '14.5px' }}>$</span>
+              <input
+                id="manual-sales-tax-input"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={manualTax}
+                onWheel={(e) => e.target.blur()}
+                onKeyDown={(e) => {
+                  if (e.key === '-' || e.key === 'e' || e.key === 'E') {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => handleManualTaxChange(e.target.value)}
+                style={{
+                  width: '92px',
+                  border: 'none',
+                  outline: 'none',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  color: '#0f172a',
+                  textAlign: 'right',
+                  backgroundColor: 'transparent',
+                }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* ================= SECTION D: BOTTOM NAVIGATION & DYNAMIC STEP TOTAL ================= */}
@@ -1470,7 +1585,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
             >
               {formatMoney(stepTotal.grandTotal)}
             </div>
-            {stepTotal.guaranteedTaxSum > 0 && (
+            {(stepTotal.guaranteedTaxSum > 0 || stepTotal.manualTaxNum > 0) && (
               <div
                 style={{
                   fontSize: '11px',
@@ -1479,7 +1594,15 @@ export default function AddonsOptions({ onBack, onContinue }) {
                   marginTop: '1px',
                 }}
               >
-                ({isEs ? 'Incluye' : 'Includes'} {formatMoney(stepTotal.guaranteedTaxSum)} {`${taxRatePercent}% ${isEs ? 'impuesto' : 'tax'}`})
+                {stepTotal.guaranteedTaxSum > 0 && stepTotal.manualTaxNum > 0
+                  ? (isEs
+                      ? `(Incluye ${formatMoney(stepTotal.guaranteedTaxSum)} ${taxRatePercent}% impuesto + ${formatMoney(stepTotal.manualTaxNum)} manual)`
+                      : `(Includes ${formatMoney(stepTotal.guaranteedTaxSum)} ${taxRatePercent}% tax + ${formatMoney(stepTotal.manualTaxNum)} manual)`)
+                  : stepTotal.guaranteedTaxSum > 0
+                    ? `(${isEs ? 'Incluye' : 'Includes'} ${formatMoney(stepTotal.guaranteedTaxSum)} ${`${taxRatePercent}% ${isEs ? 'impuesto' : 'tax'}`})`
+                    : (isEs
+                        ? `(Incluye ${formatMoney(stepTotal.manualTaxNum)} impuesto manual)`
+                        : `(Includes ${formatMoney(stepTotal.manualTaxNum)} manual tax)`)}
               </div>
             )}
           </div>

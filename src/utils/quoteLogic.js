@@ -635,11 +635,13 @@ export function calculateQuote(q, db) {
     westernGuaranteedPrice +
     felipeGuaranteedPrice;
 
-  // Taxes: Configurable per-funeral-home tax rate applied across all Section II (Merchandise) items: Caskets and Guaranteed Merchandise
+  // Taxes: Configurable per-funeral-home tax rate applied across all Section II (Merchandise) items + optional Manual Tax ($)
   const defaultTaxRate = taxRateMultiplier;
   const guaranteedAddonsTotal = guaranteedAddonsBasePrice;
   const taxableAmount = (Number(casketPrice) || 0) + (Number(guaranteedAddonsTotal) || 0);
-  const salesTax = Math.round(taxableAmount * taxRateMultiplier * 100) / 100;
+  const autoSalesTax = Math.round(taxableAmount * taxRateMultiplier * 100) / 100;
+  const manualTax = Math.max(0, Math.round((Number(q.manualTax) || 0) * 100) / 100);
+  const salesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
   const casketSalesTax = Math.round((Number(casketPrice) || 0) * taxRateMultiplier * 100) / 100;
 
   // Consulate / Ship Fees
@@ -683,6 +685,8 @@ export function calculateQuote(q, db) {
     matchedLoc,
     chapelExtra,
     salesTax,
+    autoSalesTax,
+    manualTax,
     taxRate: taxRatePercent,
     taxRateMultiplier,
     casketSalesTax,
