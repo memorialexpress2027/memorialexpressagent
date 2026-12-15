@@ -112,6 +112,26 @@ export function getLocalizedText(item, field, currentLang = 'en') {
   return isEs ? t(defaultVal, 'es') : defaultVal;
 }
 
+// Identify "Disposition Permit" items (EN/ES) so Quote Summary and PDF place them in the right Non-Guaranteed column below Sales Tax
+export function isDispositionPermitItem(item) {
+  if (!item) return false;
+  const candidates = typeof item === 'string'
+    ? [item]
+    : [item.name, item.itemName, item.name_es, item.itemName_es, item.label, item.title];
+  return candidates.some((val) => {
+    if (!val) return false;
+    const normalized = String(val)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+    return (
+      normalized.includes('disposition permit') ||
+      normalized.includes('permiso de disposicion')
+    );
+  });
+}
+
 // Identify "Memorial Package" items so they are consistently treated as Non-Guaranteed Cash Advance items
 export function isMemorialPackageItem(item) {
   if (!item) return false;
@@ -640,7 +660,8 @@ export function calculateQuote(q, db) {
   const guaranteedAddonsTotal = guaranteedAddonsBasePrice;
   const taxableAmount = (Number(casketPrice) || 0) + (Number(guaranteedAddonsTotal) || 0);
   const autoSalesTax = Math.round(taxableAmount * taxRateMultiplier * 100) / 100;
-  const manualTax = Math.max(0, Math.round((Number(q.manualTax) || 0) * 100) / 100);
+  const rawManualTax = q.selectedServiceObject?.manualTax ?? q.serviceObj?.manualTax ?? q.manualTax;
+  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
   const salesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
   const casketSalesTax = Math.round((Number(casketPrice) || 0) * taxRateMultiplier * 100) / 100;
 

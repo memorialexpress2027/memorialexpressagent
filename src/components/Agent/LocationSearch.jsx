@@ -7,6 +7,7 @@ import { LOGOS } from '../../utils/logos.js';
 import { formatMoney } from '../../utils/quoteLogic.js';
 import { FuneralHomeCardSkeleton } from '../common/SkeletonLoader.jsx';
 import ShimmerImage from '../common/ShimmerImage.jsx';
+import UnderwritingGuideModal from './UnderwritingGuideModal.jsx';
 
 // Resolve appropriate logo or image asset for each funeral home
 function getHomeLogoSrc(home) {
@@ -112,6 +113,7 @@ export default function LocationSearch({ onContinue }) {
   const [searchFilter, setSearchFilter] = useState('City');
   const [searchQuery, setSearchQuery] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [isUnderwritingOpen, setIsUnderwritingOpen] = useState(false);
   const [localSelectedId, setLocalSelectedId] = useState(
     selectedFuneralHome?._id || selectedFuneralHome?.id || quote.home || ''
   );
@@ -320,14 +322,43 @@ export default function LocationSearch({ onContinue }) {
 
   return (
     <div>
-      <h1 className="page-title">
-        {t('location.title', lang === 'es' ? 'Seleccione la Funeraria' : 'Select a Funeral Home')}
-      </h1>
-      <p className="page-subtitle">
-        {t('location.subtitle', lang === 'es'
-          ? 'Busque por ciudad, condado o código postal para encontrar funerarias asociadas.'
-          : 'Search by city, ZIP, or county to view associated funeral homes and packages.')}
-      </p>
+      <div className="location-header-row">
+        <div className="location-header-copy">
+          <h1 className="page-title">
+            {t('location.title', lang === 'es' ? 'Seleccione la Funeraria' : 'Select a Funeral Home')}
+          </h1>
+          <p className="page-subtitle">
+            {t('location.subtitle', lang === 'es'
+              ? 'Busque por ciudad, condado o código postal para encontrar funerarias asociadas.'
+              : 'Search by city, ZIP, or county to view associated funeral homes and packages.')}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="underwriting-guide-btn noprint"
+          onClick={() => setIsUnderwritingOpen(true)}
+          aria-haspopup="dialog"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+            <rect x="9" y="3" width="6" height="4" rx="1" />
+            <line x1="9" y1="12" x2="15" y2="12" />
+            <line x1="9" y1="16" x2="13" y2="16" />
+          </svg>
+          <span>{lang === 'es' ? 'Guía de Suscripción' : 'Underwriting Guide'}</span>
+        </button>
+      </div>
 
       {/* Search Header Row */}
       <form
@@ -559,6 +590,8 @@ export default function LocationSearch({ onContinue }) {
             const locationLine = getHomeLocationLine(home, lang, searchQuery);
             const noteText = home.customNote || home.program || '';
             const noteColor = home.noteColor || '#008000';
+            const noteText2 = home.customNote2 || '';
+            const noteColor2 = home.noteColor2 || '#ea580c';
             const hasDistance =
               home.distanceMiles !== undefined &&
               home.distanceMiles !== null &&
@@ -672,22 +705,54 @@ export default function LocationSearch({ onContinue }) {
                       )}
                     </div>
 
-                    {/* Colored Note directly under Name */}
-                    {noteText && (
+                    {/* Colored Note(s) directly under Name */}
+                    {(noteText || noteText2) && (
                       <div
                         style={{
-                          color: noteColor,
-                          fontWeight: 700,
-                          fontSize: '13.5px',
-                          lineHeight: 1.3,
+                          display: 'flex',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '4px 8px',
                           marginTop: '2px',
-                          letterSpacing: '0.01em',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
+                          lineHeight: 1.3,
                         }}
                       >
-                        {noteText}
+                        {noteText && (
+                          <span
+                            style={{
+                              color: noteColor,
+                              fontWeight: 700,
+                              fontSize: '13.5px',
+                              letterSpacing: '0.01em',
+                            }}
+                          >
+                            {noteText}
+                          </span>
+                        )}
+                        {noteText && noteText2 && (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              color: '#94a3b8',
+                              fontWeight: 700,
+                              fontSize: '13px',
+                            }}
+                          >
+                            ·
+                          </span>
+                        )}
+                        {noteText2 && (
+                          <span
+                            style={{
+                              color: noteColor2,
+                              fontWeight: 700,
+                              fontSize: '13.5px',
+                              letterSpacing: '0.01em',
+                            }}
+                          >
+                            {noteText2}
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -807,6 +872,12 @@ export default function LocationSearch({ onContinue }) {
           {t('common.continue', 'Continue →')}
         </Button>
       </div>
+
+      <UnderwritingGuideModal
+        isOpen={isUnderwritingOpen}
+        onClose={() => setIsUnderwritingOpen(false)}
+        lang={lang}
+      />
     </div>
   );
 }

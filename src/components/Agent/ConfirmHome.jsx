@@ -235,24 +235,53 @@ export default function ConfirmHome({ onBack, onContinue }) {
               objectFit="cover"
               fallbackSrc="https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80"
             />
-            {home.program && (
+            {(home.customNote || home.program || home.customNote2) && (
               <div
                 style={{
                   position: 'absolute',
                   top: '12px',
                   right: '12px',
-                  backgroundColor: '#16803b',
-                  color: '#ffffff',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'flex-end',
+                  gap: '6px',
+                  maxWidth: 'calc(100% - 24px)',
                 }}
               >
-                • {home.program} Program
+                {(home.customNote || home.program) && (
+                  <div
+                    style={{
+                      backgroundColor: home.noteColor || '#008000',
+                      color: '#ffffff',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                    }}
+                  >
+                    • {home.customNote || home.program}
+                  </div>
+                )}
+                {home.customNote2 && (
+                  <div
+                    style={{
+                      backgroundColor: home.noteColor2 || '#ea580c',
+                      color: '#ffffff',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                    }}
+                  >
+                    • {home.customNote2}
+                  </div>
+                )}
               </div>
             )}
           </div>

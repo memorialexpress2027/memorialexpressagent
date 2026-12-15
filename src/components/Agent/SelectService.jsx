@@ -94,6 +94,7 @@ export default function SelectService({ onBack, onContinue }) {
               funeralServiceHours: (hp.funeralServiceHours !== undefined && hp.funeralServiceHours !== null && hp.funeralServiceHours !== '' && !isNaN(Number(hp.funeralServiceHours))) ? Number(hp.funeralServiceHours) : (combined[existingIdx].funeralServiceHours !== undefined ? Number(combined[existingIdx].funeralServiceHours) : 0),
               transferMiles: (hp.transferMiles !== undefined && hp.transferMiles !== null && hp.transferMiles !== '' && !isNaN(Number(hp.transferMiles))) ? Number(hp.transferMiles) : (combined[existingIdx].transferMiles !== undefined ? Number(combined[existingIdx].transferMiles) : 25),
               displayOrder: hp.displayOrder !== undefined ? Number(hp.displayOrder) : (combined[existingIdx].displayOrder !== undefined ? Number(combined[existingIdx].displayOrder) : 0),
+              manualTax: (hp.manualTax !== undefined && hp.manualTax !== null && hp.manualTax !== '' && !isNaN(Number(hp.manualTax))) ? Math.max(0, Number(hp.manualTax)) : (combined[existingIdx].manualTax !== undefined ? Math.max(0, Number(combined[existingIdx].manualTax)) : 0),
             };
           } else {
             combined.push({
@@ -112,6 +113,7 @@ export default function SelectService({ onBack, onContinue }) {
               funeralServiceHours: (hp.funeralServiceHours !== undefined && hp.funeralServiceHours !== null && hp.funeralServiceHours !== '' && !isNaN(Number(hp.funeralServiceHours))) ? Number(hp.funeralServiceHours) : 0,
               transferMiles: (hp.transferMiles !== undefined && hp.transferMiles !== null && hp.transferMiles !== '' && !isNaN(Number(hp.transferMiles))) ? Number(hp.transferMiles) : 25,
               displayOrder: hp.displayOrder !== undefined ? Number(hp.displayOrder) : 0,
+              manualTax: (hp.manualTax !== undefined && hp.manualTax !== null && hp.manualTax !== '' && !isNaN(Number(hp.manualTax))) ? Math.max(0, Number(hp.manualTax)) : 0,
               isCustom: true,
             });
           }

@@ -369,7 +369,7 @@ export function QuoteProvider({ children }) {
         nonGuaranteedAddons: [],
         selectedAddonObjects: [],
         addonQuantities: {},
-        manualTax: '',
+        manualTax: Math.max(0, Math.round((Number(serviceObj?.manualTax) || 0) * 100) / 100),
         urnAllowance,
         priceOverrides: {}
       };

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuote } from '../../context/QuoteContext.jsx';
 import Button from '../common/Button.jsx';
-import { formatMoney, formatCurrency, formatCatalogPrice, SERVICES, getItemizedServicesList, getLocalizedText, isCasketNeeded, isGuaranteedItem } from '../../utils/quoteLogic.js';
+import { formatMoney, formatCurrency, formatCatalogPrice, SERVICES, getItemizedServicesList, getLocalizedText, isCasketNeeded, isGuaranteedItem, isDispositionPermitItem } from '../../utils/quoteLogic.js';
 import { generateFSAPdf } from '../../utils/FSA_Generator.js';
 import { QuoteSummarySkeleton } from '../common/SkeletonLoader.jsx';
 
@@ -154,10 +154,15 @@ export default function QuoteSummary({ onBack, onContinue }) {
     0
   );
 
-  // 2. Dynamic Sales Tax across all Section II (Merchandise) items + optional Manual Tax ($)
+  // 2. Dynamic Sales Tax across all Section II (Merchandise) items + package-level Manual Tax ($)
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
   const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
-  const manualTax = Math.max(0, Math.round((Number(quote.manualTax) || 0) * 100) / 100);
+  const rawManualTax =
+    quote.selectedServiceObject?.manualTax ??
+    quote.serviceObj?.manualTax ??
+    calculation?.serviceObj?.manualTax ??
+    quote.manualTax;
+  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
   const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
 
   const salesTaxSubtext = (() => {
@@ -178,16 +183,6 @@ export default function QuoteSummary({ onBack, onContinue }) {
     }
     return '';
   })();
-
-  const handleManualTaxChange = (rawVal) => {
-    if (rawVal === '') {
-      setQuote?.(prev => ({ ...prev, manualTax: '' }));
-      return;
-    }
-    const parsed = parseFloat(rawVal);
-    if (isNaN(parsed) || parsed < 0) return;
-    setQuote?.(prev => ({ ...prev, manualTax: rawVal }));
-  };
 
   // Custom manual non-guaranteed items from Step 5
   const customNonGuaranteedItems = (Array.isArray(quote.customNonGuaranteedItems)
@@ -870,58 +865,41 @@ export default function QuoteSummary({ onBack, onContinue }) {
           </div>
 
           {/* Side-by-Side Subcolumns */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
-            {/* Left Box: Step 5 Addons */}
-            <div style={{ borderRight: '1.5px solid #000000' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
-                <tbody>
-                  {/* Selected Add-ons mapped from QuoteContext & Custom Manual Items */}
-                  {dynamicSelectedAddons.length === 0 && customNonGuaranteedItems.length === 0 ? (
-                    <tr>
-                      <td style={{ padding: '4px 6px', color: '#94a3b8', fontStyle: 'italic' }}>
-                        {isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected'}
-                      </td>
-                      <td
-                        style={{
-                          padding: '4px 6px',
-                          textAlign: 'right',
-                          fontWeight: 600,
-                          borderLeft: '1px solid #000000',
-                          width: '85px',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        $0.00
-                      </td>
-                    </tr>
-                  ) : (
-                    <>
-                      {dynamicSelectedAddons.map((addon, aIdx) => {
-                        const aName = typeof addon === 'string'
-                          ? (isEs ? t(addon) : addon)
-                          : (getLocalizedText(addon, 'name', lang) || addon.name || 'Add-on Item');
-                        const aPrice = typeof addon === 'object' && addon.price !== undefined ? addon.price : 0;
-                        return (
-                          <tr key={`addon-${aIdx}`} style={{ borderBottom: '1px solid #cbd5e1' }}>
-                            <td style={{ padding: '4px 6px' }}>{aName}</td>
-                            <td
-                              style={{
-                                padding: '4px 6px',
-                                textAlign: 'right',
-                                fontWeight: 600,
-                                borderLeft: '1px solid #000000',
-                                width: '85px',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {formatCatalogPrice(aPrice)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {customNonGuaranteedItems.map((item, cIdx) => (
-                        <tr key={`custom-${cIdx}`} style={{ borderBottom: '1px solid #cbd5e1' }}>
-                          <td style={{ padding: '4px 6px' }}>{item.name}</td>
+          {(() => {
+            const leftNonGuaranteedAddons = dynamicSelectedAddons.filter(addon => !isDispositionPermitItem(addon));
+            const rightDispositionAddons = dynamicSelectedAddons.filter(addon => isDispositionPermitItem(addon));
+            const leftCustomItems = customNonGuaranteedItems.filter(item => !isDispositionPermitItem(item));
+            const rightDispositionCustomItems = customNonGuaranteedItems.filter(item => isDispositionPermitItem(item));
+            const rightDispositionItems = [
+              ...rightDispositionAddons.map((addon, idx) => ({
+                key: `disp-addon-${idx}`,
+                name: typeof addon === 'string'
+                  ? (isEs ? t(addon) : addon)
+                  : (getLocalizedText(addon, 'name', lang) || addon.name || (isEs ? 'Permiso de disposición' : 'Disposition Permit')),
+                price: typeof addon === 'object' && addon.price !== undefined ? (addon.totalPrice ?? addon.price) : 0,
+              })),
+              ...rightDispositionCustomItems.map((item, idx) => ({
+                key: `disp-custom-${idx}`,
+                name: item.name,
+                price: item.price,
+              })),
+            ];
+            const hasAnyNonGuaranteed =
+              leftNonGuaranteedAddons.length > 0 ||
+              leftCustomItems.length > 0 ||
+              rightDispositionItems.length > 0;
+
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                {/* Left Box: Step 5 Addons (excluding Disposition Permit) */}
+                <div style={{ borderRight: '1.5px solid #000000' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
+                    <tbody>
+                      {!hasAnyNonGuaranteed ? (
+                        <tr>
+                          <td style={{ padding: '4px 6px', color: '#94a3b8', fontStyle: 'italic' }}>
+                            {isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected'}
+                          </td>
                           <td
                             style={{
                               padding: '4px 6px',
@@ -932,115 +910,107 @@ export default function QuoteSummary({ onBack, onContinue }) {
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {formatCatalogPrice(item.price)}
+                            $0.00
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {leftNonGuaranteedAddons.map((addon, aIdx) => {
+                            const aName = typeof addon === 'string'
+                              ? (isEs ? t(addon) : addon)
+                              : (getLocalizedText(addon, 'name', lang) || addon.name || 'Add-on Item');
+                            const aPrice = typeof addon === 'object' && addon.price !== undefined ? (addon.totalPrice ?? addon.price) : 0;
+                            return (
+                              <tr key={`addon-${aIdx}`} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                                <td style={{ padding: '4px 6px' }}>{aName}</td>
+                                <td
+                                  style={{
+                                    padding: '4px 6px',
+                                    textAlign: 'right',
+                                    fontWeight: 600,
+                                    borderLeft: '1px solid #000000',
+                                    width: '85px',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {formatCatalogPrice(aPrice)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {leftCustomItems.map((item, cIdx) => (
+                            <tr key={`custom-${cIdx}`} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                              <td style={{ padding: '4px 6px' }}>{item.name}</td>
+                              <td
+                                style={{
+                                  padding: '4px 6px',
+                                  textAlign: 'right',
+                                  fontWeight: 600,
+                                  borderLeft: '1px solid #000000',
+                                  width: '85px',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {formatCatalogPrice(item.price)}
+                              </td>
+                            </tr>
+                          ))}
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Right Box: Sales Tax + Disposition Permit */}
+                <div>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
+                    <tbody>
+                      <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
+                        <td style={{ padding: '4px 6px' }}>
+                          <div>{isEs ? `Impuesto sobre Ventas (${taxRatePercent}%)` : `Sales Tax (${taxRatePercent}%)`}</div>
+                          {salesTaxSubtext && (
+                            <div style={{ fontSize: '9px', color: '#64748b', marginTop: '1px' }}>
+                              {salesTaxSubtext}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          style={{
+                            padding: '4px 6px',
+                            textAlign: 'right',
+                            fontWeight: 600,
+                            borderLeft: '1px solid #000000',
+                            width: '85px',
+                            whiteSpace: 'nowrap',
+                            verticalAlign: 'top',
+                          }}
+                        >
+                          {formatMoney(dynamicSalesTax)}
+                        </td>
+                      </tr>
+                      {rightDispositionItems.map((dispItem) => (
+                        <tr key={dispItem.key} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                          <td style={{ padding: '4px 6px' }}>{dispItem.name}</td>
+                          <td
+                            style={{
+                              padding: '4px 6px',
+                              textAlign: 'right',
+                              fontWeight: 600,
+                              borderLeft: '1px solid #000000',
+                              width: '85px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {formatCatalogPrice(dispItem.price)}
                           </td>
                         </tr>
                       ))}
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Right Box: Sales Tax */}
-            <div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
-                <tbody>
-                  <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <td style={{ padding: '4px 6px' }}>
-                      <div>{isEs ? `Impuesto sobre Ventas (${taxRatePercent}%)` : `Sales Tax (${taxRatePercent}%)`}</div>
-                      {salesTaxSubtext && (
-                        <div style={{ fontSize: '9px', color: '#64748b', marginTop: '1px' }}>
-                          {salesTaxSubtext}
-                        </div>
-                      )}
-                      <div
-                        className="noprint no-print"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          marginTop: '5px',
-                          padding: '2px 6px',
-                          backgroundColor: '#f8fafc',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '5px',
-                          fontSize: '9.5px',
-                          color: '#334155',
-                        }}
-                      >
-                        <label
-                          htmlFor="summary-manual-tax-input"
-                          style={{ fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer' }}
-                        >
-                          {isEs ? '+ Impuesto manual:' : '+ Manual tax:'}
-                        </label>
-                        <span style={{ fontWeight: 700, color: '#64748b' }}>$</span>
-                        <input
-                          id="summary-manual-tax-input"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          placeholder="0.00"
-                          value={quote.manualTax !== undefined && quote.manualTax !== null ? quote.manualTax : ''}
-                          onWheel={(e) => e.target.blur()}
-                          onKeyDown={(e) => {
-                            if (e.key === '-' || e.key === 'e' || e.key === 'E') {
-                              e.preventDefault();
-                            }
-                          }}
-                          onChange={(e) => handleManualTaxChange(e.target.value)}
-                          style={{
-                            width: '62px',
-                            border: 'none',
-                            outline: 'none',
-                            backgroundColor: 'transparent',
-                            fontSize: '10px',
-                            fontWeight: 700,
-                            color: '#0f172a',
-                            textAlign: 'right',
-                            padding: '1px 2px',
-                          }}
-                        />
-                        {quote.manualTax !== '' && quote.manualTax !== undefined && quote.manualTax !== null && Number(quote.manualTax) > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleManualTaxChange('')}
-                            title={isEs ? 'Limpiar impuesto manual' : 'Clear manual tax'}
-                            style={{
-                              border: 'none',
-                              background: 'transparent',
-                              color: '#94a3b8',
-                              cursor: 'pointer',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              padding: '0 2px',
-                              lineHeight: 1,
-                            }}
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    <td
-                      style={{
-                        padding: '4px 6px',
-                        textAlign: 'right',
-                        fontWeight: 600,
-                        borderLeft: '1px solid #000000',
-                        width: '85px',
-                        whiteSpace: 'nowrap',
-                        verticalAlign: 'top',
-                      }}
-                    >
-                      {formatMoney(dynamicSalesTax)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Subtotal Total Non-Guaranteed Cash Advance Items */}
           <div

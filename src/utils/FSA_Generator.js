@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { formatMoney, formatCurrency, formatCatalogPrice, getItemizedServicesList, t, getLocalizedText, isCasketNeeded, isGuaranteedItem } from './quoteLogic.js';
+import { formatMoney, formatCurrency, formatCatalogPrice, getItemizedServicesList, t, getLocalizedText, isCasketNeeded, isGuaranteedItem, isDispositionPermitItem } from './quoteLogic.js';
 
 function getTranslatedServiceTitle(title, isEs) {
   if (!isEs) return title;
@@ -159,13 +159,16 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
-  // Sales tax across all Section II (Merchandise) items + optional Manual Tax ($)
+  // Sales tax across all Section II (Merchandise) items + package-level Manual Tax ($)
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
   const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
   const rawManualTax =
-    quote?.manualTax !== undefined && quote?.manualTax !== null && quote?.manualTax !== ''
+    quote?.selectedServiceObject?.manualTax ??
+    quote?.serviceObj?.manualTax ??
+    calculation?.serviceObj?.manualTax ??
+    (quote?.manualTax !== undefined && quote?.manualTax !== null && quote?.manualTax !== ''
       ? quote.manualTax
-      : calculation?.manualTax;
+      : calculation?.manualTax);
   const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
   const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
 
@@ -557,36 +560,55 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   const nonGHeaderH = 21;
   const nonGFooterH = 16;
 
-  // Combine dynamic selected non-guaranteed add-ons and custom manual items
-  const allNonGuaranteedItems = [
+  // Combine dynamic selected non-guaranteed add-ons and custom manual items, splitting Disposition Permit to right column
+  const rawNonGuaranteedItems = [
     ...dynamicSelectedAddons.map(addon => {
       const aName = typeof addon === 'string'
         ? (isEs ? t(addon, 'es') : addon)
         : (getLocalizedText(addon, 'name', isEs ? 'es' : 'en') || addon.name || 'Add-on Item');
       const aPrice = typeof addon === 'object' ? Number(addon.totalPrice ?? addon.price ?? 0) : 0;
       const isIncluded = typeof addon === 'object' ? Boolean(addon.isIncluded) : false;
-      return { name: aName, price: aPrice, isIncluded };
+      return {
+        name: aName,
+        price: aPrice,
+        isIncluded,
+        isDispositionPermit: isDispositionPermitItem(addon),
+      };
     }),
-    ...customNonGuaranteedItems.map(it => ({ ...it, isIncluded: false }))
+    ...customNonGuaranteedItems.map(it => ({
+      ...it,
+      isIncluded: false,
+      isDispositionPermit: isDispositionPermitItem(it),
+    }))
   ];
 
-  // Measure left subcolumn rows (all non-guaranteed items, one clean row each)
+  const allNonGuaranteedItems = rawNonGuaranteedItems.filter(it => !it.isDispositionPermit);
+  const rightDispositionItems = rawNonGuaranteedItems.filter(it => it.isDispositionPermit);
+
+  // Measure left subcolumn rows (all non-guaranteed items except Disposition Permit)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   const nonGItemMaxW = nonGColW - priceColW - 8;
-  const measuredNonGItems = allNonGuaranteedItems.length > 0
-    ? allNonGuaranteedItems.map((it) => {
-        const wrapped = doc.splitTextToSize(String(it.name || ''), nonGItemMaxW);
-        const height = Math.max(15.5, wrapped.length * 8.5 + 7);
-        return { ...it, wrapped, height };
-      })
-    : [{
+  const measuredNonGItems = rawNonGuaranteedItems.length === 0
+    ? [{
         name: isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected',
         wrapped: [isEs ? 'Ningún adicional no garantizado seleccionado' : 'No non-guaranteed add-ons selected'],
         price: 0,
         isEmpty: true,
         height: 16,
-      }];
+      }]
+    : allNonGuaranteedItems.map((it) => {
+        const wrapped = doc.splitTextToSize(String(it.name || ''), nonGItemMaxW);
+        const height = Math.max(15.5, wrapped.length * 8.5 + 7);
+        return { ...it, wrapped, height };
+      });
+
+  // Measure right-column Disposition Permit rows (rendered directly below Sales Tax)
+  const measuredRightDispositionItems = rightDispositionItems.map((it) => {
+    const wrapped = doc.splitTextToSize(String(it.name || ''), nonGItemMaxW);
+    const height = Math.max(15.5, wrapped.length * 8.5 + 7);
+    return { ...it, wrapped, height };
+  });
 
   // Build localized Sales Tax subtext and pre-measure wrapped lines so right subcolumn never overlaps
   const salesTaxSubtext = (() => {
@@ -616,9 +638,11 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   }
 
   const leftNonGRowsH = measuredNonGItems.reduce((sum, it) => sum + it.height, 0);
-  const rightNonGRowsH = salesTaxSubtextWrapped.length > 0
+  const salesTaxRowH = salesTaxSubtextWrapped.length > 0
     ? Math.max(22, 14 + salesTaxSubtextWrapped.length * 7 + 4)
     : 16;
+  const rightDispositionH = measuredRightDispositionItems.reduce((sum, it) => sum + it.height, 0);
+  const rightNonGRowsH = salesTaxRowH + rightDispositionH;
   const nonGInnerH = Math.max(32, leftNonGRowsH, rightNonGRowsH);
   const nonGBoxH = nonGHeaderH + nonGInnerH + nonGFooterH;
 
@@ -716,6 +740,30 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
       nonGInnerY + 16
     );
     doc.setTextColor(...black);
+  }
+
+  // Right subcolumn below Sales Tax: Disposition Permit item(s)
+  if (measuredRightDispositionItems.length > 0) {
+    let nonGRightY = nonGInnerY + salesTaxRowH;
+    doc.setDrawColor(...borderLight);
+    doc.setLineWidth(0.5);
+    doc.line(rightNonGX, nonGRightY, margin + contentWidth, nonGRightY);
+
+    measuredRightDispositionItems.forEach((item, idx) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7);
+      doc.setTextColor(...black);
+      doc.text(item.wrapped, rightNonGX + 4, nonGRightY + 10.5);
+      doc.setFont('helvetica', 'bold');
+      doc.text(formatCatalogPrice(item.price, item.isIncluded), margin + contentWidth - 4, nonGRightY + 10.5, { align: 'right' });
+
+      if (idx < measuredRightDispositionItems.length - 1) {
+        doc.setDrawColor(...borderLight);
+        doc.setLineWidth(0.5);
+        doc.line(rightNonGX, nonGRightY + item.height, margin + contentWidth, nonGRightY + item.height);
+      }
+      nonGRightY += item.height;
+    });
   }
 
   // TOTAL NON-GUARANTEED CASH ADVANCE ITEMS Footer

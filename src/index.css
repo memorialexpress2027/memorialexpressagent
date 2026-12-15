@@ -1192,7 +1192,7 @@ p.page-subtitle {
   body {
     background: #ffffff !important;
   }
-  .app-header, .step-meta, .progress-container, .step-actions, .noprint, .toast-container, .fsa-mobile-scroll-hint {
+  .app-header, .step-meta, .progress-container, .step-actions, .noprint, .toast-container, .fsa-mobile-scroll-hint, .underwriting-guide-btn, .underwriting-modal-backdrop {
     display: none !important;
   }
   .page-container {
@@ -1375,5 +1375,456 @@ p.page-subtitle {
     display: none !important;
   }
 }
+
+/* =========================================================================
+   INSURANCE UNDERWRITING GUIDE BUTTON, MODAL & COMPARISON TABLE
+   ========================================================================= */
+
+.location-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.location-header-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.location-header-row p.page-subtitle {
+  margin-bottom: 0;
+}
+
+.underwriting-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0d1b2a 0%, #183655 100%);
+  color: #ffffff;
+  border: 1.5px solid #c5a059;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(13, 27, 42, 0.14);
+  transition: var(--transition);
+}
+
+.underwriting-guide-btn svg {
+  color: #e6c982;
+  flex-shrink: 0;
+}
+
+.underwriting-guide-btn:hover {
+  background: linear-gradient(135deg, #13273d 0%, #1f456c 100%);
+  border-color: #d8b56f;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(13, 27, 42, 0.22);
+}
+
+.underwriting-guide-btn:active {
+  transform: translateY(0);
+}
+
+.underwriting-guide-btn:focus-visible {
+  outline: 2px solid #c5a059;
+  outline-offset: 2px;
+}
+
+/* Modal Backdrop & Shell */
+.underwriting-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(14, 28, 44, 0.72);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  animation: fadeIn 0.2s ease;
+}
+
+.underwriting-modal-dialog {
+  width: min(1140px, 96vw);
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #dbe2ea;
+  box-shadow: 0 24px 56px rgba(13, 27, 42, 0.28), 0 6px 16px rgba(13, 27, 42, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.underwriting-modal-accent {
+  height: 5px;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #0d1b2a 0%, #183655 55%, #c5a059 100%);
+}
+
+.underwriting-modal-header {
+  padding: 18px 22px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fafbfc;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.underwriting-modal-header-text {
+  min-width: 0;
+}
+
+.underwriting-modal-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #996515;
+  margin-bottom: 4px;
+}
+
+.underwriting-modal-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 750;
+  color: #0d1b2a;
+  line-height: 1.25;
+}
+
+.underwriting-modal-subtitle {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.underwriting-modal-close-btn {
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  color: #475569;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--transition);
+}
+
+.underwriting-modal-close-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0d1b2a;
+}
+
+.underwriting-modal-close-btn:focus-visible {
+  outline: 2px solid #c5a059;
+  outline-offset: 2px;
+}
+
+.underwriting-modal-body {
+  overflow-y: auto;
+  flex: 1;
+  padding: 16px 20px;
+  background: #f8fafc;
+}
+
+.underwriting-modal-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Underwriting Comparison Table */
+.underwriting-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  border: 1px solid #d9e2ec;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(13, 27, 42, 0.06);
+}
+
+.underwriting-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.underwriting-table thead tr {
+  background: #0d1b2a;
+  color: #ffffff;
+}
+
+.underwriting-table th {
+  padding: 14px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 3px solid #c5a059;
+  vertical-align: middle;
+}
+
+.underwriting-table td {
+  padding: 18px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+
+.underwriting-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.underwriting-table tbody tr:nth-child(even) {
+  background: #fbfcfe;
+}
+
+.underwriting-table .plan-col {
+  width: 19%;
+}
+
+.underwriting-table .questions-col {
+  width: 53%;
+}
+
+.underwriting-table .details-col {
+  width: 28%;
+}
+
+.plan-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0d1b2a;
+  line-height: 1.25;
+  margin-bottom: 8px;
+}
+
+.plan-title--series-23 {
+  color: #ea580c;
+}
+
+.plan-title--journey {
+  color: #008000;
+}
+
+.plan-title--course {
+  color: #2563eb;
+}
+
+.carrier-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fdf8ee;
+  border: 1px solid #c5a059;
+  color: #7a5c1e;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.underwriting-question-text {
+  margin: 0 0 10px;
+  font-size: 13.25px;
+  color: #253851;
+  line-height: 1.55;
+}
+
+.underwriting-question-text strong {
+  color: #0d1b2a;
+}
+
+.condition-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+
+.condition-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #eef4f9;
+  border: 1px solid #d1deec;
+  color: #183655;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gi-callout {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdf8ee;
+  border: 1px solid #e6d1a3;
+  border-left: 4px solid #c5a059;
+  color: #5c4311;
+  font-size: 12.75px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.status-cards-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.status-card {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #dbe2ea;
+  box-shadow: 0 1px 3px rgba(13, 27, 42, 0.04);
+}
+
+.status-card.highlight {
+  background: #f1f6fb;
+  border: 1.5px solid #c5a059;
+  border-left: 4px solid #0d1b2a;
+  box-shadow: 0 3px 10px rgba(13, 27, 42, 0.07);
+}
+
+.status-heading {
+  font-size: 13px;
+  font-weight: 750;
+  color: #0d1b2a;
+  margin-bottom: 6px;
+  line-height: 1.3;
+}
+
+.status-card.highlight .status-heading {
+  color: #0d1b2a;
+}
+
+.status-list {
+  margin: 0;
+  padding-left: 18px;
+  color: #334155;
+  font-size: 12.75px;
+  line-height: 1.5;
+}
+
+.status-list li + li {
+  margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+  .underwriting-modal-backdrop {
+    padding: 10px;
+  }
+
+  .underwriting-modal-dialog {
+    width: 98vw;
+    max-height: 92vh;
+  }
+
+  .underwriting-modal-header {
+    padding: 14px 16px;
+  }
+
+  .underwriting-modal-title {
+    font-size: 17.5px;
+  }
+
+  .underwriting-modal-body {
+    padding: 12px;
+  }
+
+  .underwriting-table-wrapper {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .underwriting-table,
+  .underwriting-table tbody,
+  .underwriting-table tr,
+  .underwriting-table td {
+    display: block;
+    width: 100% !important;
+  }
+
+  .underwriting-table thead {
+    display: none;
+  }
+
+  .underwriting-table tbody tr {
+    background: #ffffff !important;
+    border: 1px solid #d9e2ec;
+    border-top: 4px solid #0d1b2a;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(13, 27, 42, 0.06);
+  }
+
+  .underwriting-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .underwriting-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #edf1f5;
+  }
+
+  .underwriting-table td:last-child {
+    border-bottom: none;
+  }
+
+  .underwriting-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #996515;
+    margin-bottom: 6px;
+  }
+}
+
+@media (max-width: 640px) {
+  .location-header-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .underwriting-guide-btn {
+    align-self: flex-start;
+  }
+}
+
 
 
