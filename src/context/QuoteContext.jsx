@@ -53,7 +53,7 @@ export function QuoteProvider({ children }) {
   });
   const [dbError, setDbError] = useState(null);
 
-  // Funnel Step State (0 = Location/Home, 1 = Home Confirm, 2 = Service, 3 = Merchandise, 4 = Addons, 5 = Summary, 6 = Legal)
+  // Funnel Step State (0 = Location/Home, 1 = Home Confirm, 2 = Select Product, 3 = Service, 4 = Merchandise, 5 = Addons, 6 = Summary, 7 = Legal)
   const [step, setStep] = useState(0);
 
   // Initial Quote State definition for clean re-use
@@ -64,6 +64,7 @@ export function QuoteProvider({ children }) {
     homeId: '',
     homeName: '',
     selectedHomeObj: null,
+    selectedProduct: '',
     service: '',
     serviceName: '',
     selectedServiceObject: null,
@@ -83,7 +84,7 @@ export function QuoteProvider({ children }) {
     ],
     guaranteedAddonsTotal: 0,
     guaranteedAddonsTax: 0,
-    manualTax: '',
+    hiddenCharge: 0,
     certs: 1,
     urnAllowance: '',
     airfarePrice: 1000,
@@ -255,9 +256,10 @@ export function QuoteProvider({ children }) {
       homeName: homeObj?.name || prev.homeName || '',
       selectedHomeObj: homeObj,
       taxRate: (homeObj?.taxRate !== undefined && homeObj?.taxRate !== null && !isNaN(Number(homeObj.taxRate))) ? Number(homeObj.taxRate) : 11,
-      manualTax: '',
+      hiddenCharge: 0,
       selectedChapel: null,
       selectedBranch: null,
+      selectedProduct: '',
       service: '',
       serviceName: '',
       selectedServiceObject: null,
@@ -311,6 +313,7 @@ export function QuoteProvider({ children }) {
         county: branch.county || '',
         phone: branch.phone || '',
         briefNote: branch.briefNote || branch.note || '',
+        photos: Array.isArray(branch.photos) ? branch.photos.filter(Boolean) : [],
       };
     }
     setSelectedBranch(branchObj);
@@ -319,6 +322,14 @@ export function QuoteProvider({ children }) {
       selectedBranch: branchObj
     }));
   };
+
+  const selectProduct = useCallback((productId) => {
+    const cleanId = String(productId || '').trim().toLowerCase();
+    setQuote(prev => ({
+      ...prev,
+      selectedProduct: cleanId,
+    }));
+  }, []);
 
   // Selected Service Object
   const [selectedService, setSelectedService] = useState(null);
@@ -369,7 +380,7 @@ export function QuoteProvider({ children }) {
         nonGuaranteedAddons: [],
         selectedAddonObjects: [],
         addonQuantities: {},
-        manualTax: Math.max(0, Math.round((Number(serviceObj?.manualTax) || 0) * 100) / 100),
+        hiddenCharge: Math.max(0, Math.round((Number(serviceObj?.hiddenCharge) || 0) * 100) / 100),
         urnAllowance,
         priceOverrides: {}
       };
@@ -472,6 +483,7 @@ export function QuoteProvider({ children }) {
         resetQuote,
         startNewQuote: resetQuote,
         selectHome,
+        selectProduct,
         selectedService,
         selectService,
         setService,

@@ -5,6 +5,7 @@ import ProgressBar from '../../components/Agent/ProgressBar.jsx';
 import MerchandiseCard from '../../components/Agent/MerchandiseCard.jsx';
 import LocationSearch from '../../components/Agent/LocationSearch.jsx';
 import ConfirmHome from '../../components/Agent/ConfirmHome.jsx';
+import SelectProduct from '../../components/Agent/SelectProduct.jsx';
 import SelectService from '../../components/Agent/SelectService.jsx';
 import ChooseCasket from '../../components/Agent/ChooseCasket.jsx';
 import AddonsOptions from '../../components/Agent/AddonsOptions.jsx';
@@ -13,6 +14,7 @@ import LegalDocuments from '../../components/Agent/LegalDocuments.jsx';
 import Button from '../../components/common/Button.jsx';
 import InputField from '../../components/common/InputField.jsx';
 import SelectDropdown from '../../components/common/SelectDropdown.jsx';
+import { PRODUCT_THEMES, DEFAULT_BANNER_THEME } from '../../utils/underwritingData.js';
 import {
   SERVICES,
   formatMoney,
@@ -33,6 +35,7 @@ export default function AgentQuoteFunnel() {
     dbError,
     calculation,
     selectHome,
+    selectedFuneralHome,
     selectedChapel,
     setService,
     selectCasket,
@@ -50,6 +53,7 @@ export default function AgentQuoteFunnel() {
   const stepNames = [
     t('steps.location_home', lang === 'es' ? 'Ubicación y Funeraria' : 'Location & Home'),
     t('steps.verify_home', lang === 'es' ? 'Verificar Funeraria' : 'Verify Home'),
+    t('steps.select_product', lang === 'es' ? 'Seleccionar Producto' : 'Select Product'),
     t('steps.select_service', lang === 'es' ? 'Seleccionar Servicio' : 'Select Service'),
     t('steps.choose_casket', lang === 'es' ? 'Elegir Ataúd' : 'Choose Casket'),
     t('steps.addons_options', lang === 'es' ? 'Opciones y Extras' : 'Add-ons & Options'),
@@ -60,13 +64,14 @@ export default function AgentQuoteFunnel() {
   // Navigation handlers
   const canContinue = () => {
     if (step === 0) return Boolean(quote.home);
-    if (step === 1) return Boolean(quote.home && (quote.selectedChapel || selectedChapel));
-    if (step === 2) return Boolean(quote.service);
+    if (step === 1) return Boolean(quote.home);
+    if (step === 2) return Boolean(quote.selectedProduct);
+    if (step === 3) return Boolean(quote.service);
     return true;
   };
 
   const handleNext = () => {
-    if (step === 6) {
+    if (step === 7) {
       return;
     }
     if (!canContinue()) {
@@ -77,7 +82,7 @@ export default function AgentQuoteFunnel() {
       return;
     }
 
-    setStep(Math.min(6, step + 1));
+    setStep(Math.min(7, step + 1));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -89,10 +94,10 @@ export default function AgentQuoteFunnel() {
   const handleStepClick = (target) => {
     const svc = quote.selectedServiceObject || quote.service;
     const needsCasket = isCasketNeeded(svc, quote.selectedServiceObject);
-    if (target === 3 && !needsCasket) {
-      // Direct Cremation / packages without caskets skip Step 3
+    if (target === 4 && !needsCasket) {
+      // Direct Cremation / packages without caskets skip Step 5 (index 4: Choose Casket)
       selectCasket?.(null);
-      setStep(4);
+      setStep(5);
       return;
     }
     setStep(target);
@@ -148,16 +153,83 @@ export default function AgentQuoteFunnel() {
     );
   }
 
+  const activeHomeName =
+    selectedFuneralHome?.name ||
+    quote?.homeName ||
+    quote?.selectedHomeObj?.name ||
+    calculation?.homeObj?.name ||
+    '';
+
+  const activeProductTheme = quote?.selectedProduct
+    ? PRODUCT_THEMES[quote.selectedProduct] || null
+    : null;
+  const bannerTheme = activeProductTheme || DEFAULT_BANNER_THEME;
+
   return (
     <div>
       <ProgressBar
         currentStep={step}
-        totalSteps={7}
+        totalSteps={8}
         steps={stepNames}
         onStepClick={handleStepClick}
       />
 
       <div className="main-card">
+        {/* Centralized Dynamic Product-Colored Banner (Steps 4–8 / indices 3–7) */}
+        {step >= 3 && activeHomeName && (
+          <div
+            className="currently-quoting-banner noprint"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              backgroundColor: bannerTheme.bannerBg,
+              border: `1.5px solid ${bannerTheme.bannerBorder}`,
+              color: bannerTheme.bannerText,
+              borderRadius: '10px',
+              padding: '9px 16px',
+              marginBottom: '18px',
+              boxShadow: '0 3px 10px rgba(15, 23, 42, 0.12)',
+            }}
+          >
+            {activeProductTheme && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  backgroundColor: bannerTheme.badgeBg,
+                  border: `1px solid ${bannerTheme.badgeBorder}`,
+                  color: bannerTheme.badgeText,
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {activeProductTheme.label}
+              </span>
+            )}
+            <span style={{ fontSize: '16px', lineHeight: 1 }} aria-hidden="true">🏛️</span>
+            <h3
+              style={{
+                margin: 0,
+                fontSize: '15.5px',
+                fontWeight: 750,
+                color: bannerTheme.bannerText,
+                letterSpacing: '-0.15px',
+              }}
+            >
+              {lang === 'es' ? 'Cotizando Actualmente para: ' : 'Currently Quoting for: '}
+              <span style={{ fontWeight: 850, textDecoration: 'underline' }}>{activeHomeName}</span>
+            </h3>
+          </div>
+        )}
+
         {/* STEP 0: LOCATION & FUNERAL HOME SEARCH */}
         {step === 0 && (
           <LocationSearch onContinue={() => setStep(1)} />
@@ -165,14 +237,34 @@ export default function AgentQuoteFunnel() {
 
         {/* STEP 1: VERIFY SELECTED HOME */}
         {step === 1 && (
-          <ConfirmHome onBack={() => setStep(0)} onContinue={() => setStep(2)} />
+          <ConfirmHome
+            onBack={() => setStep(0)}
+            onContinue={() => {
+              setStep(2);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
 
-        {/* STEP 2: SELECT SERVICE */}
+        {/* STEP 2: SELECT INSURANCE PRODUCT */}
         {step === 2 && (
-          <SelectService
+          <SelectProduct
             onBack={() => {
               setStep(1);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onContinue={() => {
+              setStep(3);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* STEP 3: SELECT SERVICE */}
+        {step === 3 && (
+          <SelectService
+            onBack={() => {
+              setStep(2);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onContinue={(chosenService) => {
@@ -181,40 +273,20 @@ export default function AgentQuoteFunnel() {
               if (!needsCasket) {
                 // If package explicitly skips casket selection (e.g. Direct Cremation), force selectedCasket to null
                 selectCasket?.(null);
-                setStep(4);
+                setStep(5);
               } else {
-                setStep(3);
+                setStep(4);
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
         )}
 
-        {/* STEP 3: CHOOSE CASKET */}
-        {step === 3 && (
+        {/* STEP 4: CHOOSE CASKET */}
+        {step === 4 && (
           <ChooseCasket
             onBack={() => {
-              setStep(2);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onContinue={() => {
-              setStep(4);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        )}
-
-        {/* STEP 4: ADD-ONS & CASH ADVANCES (Step 5 of 7) */}
-        {step === 4 && (
-          <AddonsOptions
-            onBack={() => {
-              const svc = quote.selectedServiceObject || quote.service;
-              const needsCasket = isCasketNeeded(svc, quote.selectedServiceObject);
-              if (!needsCasket) {
-                setStep(2);
-              } else {
-                setStep(3);
-              }
+              setStep(3);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onContinue={() => {
@@ -224,10 +296,19 @@ export default function AgentQuoteFunnel() {
           />
         )}
 
-        {/* STEP 5: FSA QUOTE SUMMARY (Step 6 of 7) */}
+        {/* STEP 5: ADD-ONS & CASH ADVANCES (Step 6 of 8) */}
         {step === 5 && (
-          <QuoteSummary
-            onBack={handleBack}
+          <AddonsOptions
+            onBack={() => {
+              const svc = quote.selectedServiceObject || quote.service;
+              const needsCasket = isCasketNeeded(svc, quote.selectedServiceObject);
+              if (!needsCasket) {
+                setStep(3);
+              } else {
+                setStep(4);
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onContinue={() => {
               setStep(6);
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -235,11 +316,22 @@ export default function AgentQuoteFunnel() {
           />
         )}
 
-        {/* STEP 6: LEGAL DOCUMENTS & RELEASE FORMS (Step 7 of 7) */}
+        {/* STEP 6: FSA QUOTE SUMMARY (Step 7 of 8) */}
         {step === 6 && (
+          <QuoteSummary
+            onBack={handleBack}
+            onContinue={() => {
+              setStep(7);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {/* STEP 7: LEGAL DOCUMENTS & RELEASE FORMS (Step 8 of 8) */}
+        {step === 7 && (
           <LegalDocuments
             onBack={() => {
-              setStep(5);
+              setStep(6);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onContinue={() => {

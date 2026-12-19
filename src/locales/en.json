@@ -33,6 +33,7 @@
   "steps": {
     "location_home": "Location & Home",
     "verify_home": "Verify Home",
+    "select_product": "Select Product",
     "select_service": "Select Service",
     "choose_casket": "Choose Casket",
     "addons_options": "Add-ons & Options",

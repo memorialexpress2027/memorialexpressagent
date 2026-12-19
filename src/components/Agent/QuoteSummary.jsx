@@ -5,6 +5,7 @@ import Button from '../common/Button.jsx';
 import { formatMoney, formatCurrency, formatCatalogPrice, SERVICES, getItemizedServicesList, getLocalizedText, isCasketNeeded, isGuaranteedItem, isDispositionPermitItem } from '../../utils/quoteLogic.js';
 import { generateFSAPdf } from '../../utils/FSA_Generator.js';
 import { QuoteSummarySkeleton } from '../common/SkeletonLoader.jsx';
+import InsuranceQuoterWidget from './InsuranceQuoterWidget.jsx';
 
 export default function QuoteSummary({ onBack, onContinue }) {
   const { t } = useTranslation();
@@ -154,35 +155,25 @@ export default function QuoteSummary({ onBack, onContinue }) {
     0
   );
 
-  // 2. Dynamic Sales Tax across all Section II (Merchandise) items + package-level Manual Tax ($)
+  // 2. Dynamic Sales Tax strictly across Section II (Merchandise) items
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
   const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
-  const rawManualTax =
-    quote.selectedServiceObject?.manualTax ??
-    quote.serviceObj?.manualTax ??
-    calculation?.serviceObj?.manualTax ??
-    quote.manualTax;
-  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
-  const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
+  const dynamicSalesTax = autoSalesTax;
 
-  const salesTaxSubtext = (() => {
-    if (guaranteedAddonsTax > 0 && manualTax > 0) {
-      return isEs
-        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} de impuesto manual)`
-        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} manual tax)`;
-    }
-    if (guaranteedAddonsTax > 0) {
-      return isEs
+  // Package-level hidden manual charge added silently to the final grand total
+  const rawHiddenCharge =
+    quote.selectedServiceObject?.hiddenCharge ??
+    quote.serviceObj?.hiddenCharge ??
+    calculation?.serviceObj?.hiddenCharge ??
+    quote.hiddenCharge ??
+    calculation?.hiddenCharge;
+  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
+
+  const salesTaxSubtext = guaranteedAddonsTax > 0
+    ? (isEs
         ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
-        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`;
-    }
-    if (manualTax > 0) {
-      return isEs
-        ? `(incluye ${formatMoney(manualTax)} de impuesto manual)`
-        : `(includes ${formatMoney(manualTax)} manual tax)`;
-    }
-    return '';
-  })();
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`)
+    : '';
 
   // Custom manual non-guaranteed items from Step 5
   const customNonGuaranteedItems = (Array.isArray(quote.customNonGuaranteedItems)
@@ -196,9 +187,9 @@ export default function QuoteSummary({ onBack, onContinue }) {
 
   const customItemsTotal = customNonGuaranteedItems.reduce((sum, item) => sum + item.price, 0);
 
-  // Non-guaranteed total & Final Combined Grand Total
-  const dynamicTotalNonGuaranteed = dynamicAddonsTotal + customItemsTotal + dynamicSalesTax;
-  const dynamicGrandTotal = dynamicTotalGuaranteed + dynamicTotalNonGuaranteed;
+  // Non-guaranteed total & Final Combined Grand Total (silently including package hiddenCharge)
+  const dynamicTotalNonGuaranteed = Math.round((dynamicAddonsTotal + customItemsTotal + dynamicSalesTax) * 100) / 100;
+  const dynamicGrandTotal = Math.round((dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge) * 100) / 100;
 
   // Dynamic Funeral Firm Details (Checks selectedBranch first, matching FSA_Generator.js)
   const selectedBranch = quote?.selectedBranch || calculation?.selectedBranch;
@@ -270,7 +261,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
           customNonGuaranteedItems,
           guaranteedAddonsTotal,
           guaranteedAddonsTax,
-          manualTax,
+          hiddenCharge,
           taxRate: taxRatePercent,
         },
         calculation: {
@@ -284,7 +275,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
           guaranteedAddonsTax,
           totalGuaranteed: dynamicTotalGuaranteed,
           autoSalesTax,
-          manualTax,
+          hiddenCharge,
           salesTax: dynamicSalesTax,
           casketSalesTax,
           dispositionPermitFee: 0,
@@ -1184,6 +1175,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
           marginLeft: 'auto',
           marginRight: 'auto',
           paddingTop: '20px',
+          paddingBottom: '84px',
           borderTop: '1px solid #e2e8f0',
           gap: '16px',
         }}
@@ -1252,6 +1244,13 @@ export default function QuoteSummary({ onBack, onContinue }) {
           </Button>
         )}
       </div>
+
+      {/* Floating Insurance Quoter Widget (only renders when a product was chosen in Step 3) */}
+      <InsuranceQuoterWidget
+        productId={quote.selectedProduct}
+        initialFaceAmount={dynamicGrandTotal}
+        lang={lang}
+      />
     </div>
   );
 }

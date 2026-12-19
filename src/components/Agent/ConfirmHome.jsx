@@ -40,7 +40,8 @@ export default function ConfirmHome({ onBack, onContinue }) {
         name: ch.name || `${ch.city || 'Branch'} Chapel${ch.zip ? ` (${ch.zip})` : ''}`,
         city: ch.city || home.city || '',
         zip: ch.zip || '',
-        surcharge: Number(ch.surcharge) || 0
+        surcharge: Number(ch.surcharge) || 0,
+        photos: Array.isArray(ch.photos) ? ch.photos.filter(Boolean) : [],
       }))
     : [
         {
@@ -48,7 +49,8 @@ export default function ConfirmHome({ onBack, onContinue }) {
           name: `${home.name} - Main Facility Chapel`,
           city: home.city || '',
           zip: home.zipCode || home.zip || '',
-          surcharge: 0
+          surcharge: 0,
+          photos: [],
         }
       ];
 
@@ -132,6 +134,13 @@ export default function ConfirmHome({ onBack, onContinue }) {
     return isChapelSelected(ch);
   };
 
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+
+  // Reset gallery index whenever active location selection changes
+  useEffect(() => {
+    setActivePhotoIndex(0);
+  }, [isMainSelected, currentSelectedBranch, currentSelectedChapel]);
+
   // Validation: require either Main Location, ONE Branch, OR ONE Chapel (never a combination)
   const hasMain = Boolean(isMainLocationActive);
   const hasBranch = Boolean(!isMainLocationActive && currentSelectedBranch && !currentSelectedChapel);
@@ -167,10 +176,41 @@ export default function ConfirmHome({ onBack, onContinue }) {
           ? Number(quote.taxRate)
           : 11);
 
-  const imageUrl =
-    home.imageUrl ||
-    home.image ||
+  const FALLBACK_FACILITY_PHOTO =
     'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80';
+
+  const mainHomePhotos = (() => {
+    if (Array.isArray(home.photos) && home.photos.filter(Boolean).length > 0) {
+      return home.photos.filter(Boolean);
+    }
+    const single = home.imageUrl || home.image;
+    return single ? [single] : [];
+  })();
+
+  const activePhotos = (() => {
+    if (hasBranch && Array.isArray(currentSelectedBranch?.photos) && currentSelectedBranch.photos.filter(Boolean).length > 0) {
+      return currentSelectedBranch.photos.filter(Boolean);
+    }
+    if (hasChapel && Array.isArray(currentSelectedChapel?.photos) && currentSelectedChapel.photos.filter(Boolean).length > 0) {
+      return currentSelectedChapel.photos.filter(Boolean);
+    }
+    if (mainHomePhotos.length > 0) {
+      return mainHomePhotos;
+    }
+    return [FALLBACK_FACILITY_PHOTO];
+  })();
+
+  const safePhotoIndex = activePhotoIndex < activePhotos.length ? activePhotoIndex : 0;
+  const imageUrl = activePhotos[safePhotoIndex] || FALLBACK_FACILITY_PHOTO;
+  const hasMultiplePhotos = activePhotos.length > 1;
+
+  const handlePrevPhoto = () => {
+    setActivePhotoIndex((prev) => (prev - 1 + activePhotos.length) % activePhotos.length);
+  };
+
+  const handleNextPhoto = () => {
+    setActivePhotoIndex((prev) => (prev + 1) % activePhotos.length);
+  };
 
   const addressText = [
     home.streetAddress || home.address,
@@ -214,74 +254,213 @@ export default function ConfirmHome({ onBack, onContinue }) {
             marginBottom: '22px',
           }}
         >
-          {/* Funeral Home Photo (as requested: "iss mai images v hai ju data show hu rha so in ki images v show krni hai") */}
-          <div
-            style={{
-              width: '100%',
-              height: '180px',
-              borderRadius: '12px',
-              overflow: 'hidden',
-              backgroundColor: '#e2e8f0',
-              border: '1px solid #dbe2ea',
-              position: 'relative',
-              boxShadow: '0 4px 12px rgba(24, 54, 85, 0.08)',
-            }}
-          >
-            <ShimmerImage
-              src={imageUrl}
-              alt={home.name}
-              width="100%"
-              height="100%"
-              objectFit="cover"
-              fallbackSrc="https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80"
-            />
-            {(home.customNote || home.program || home.customNote2) && (
+          {/* Dynamic Location Photo Gallery (Main Facility / Selected Branch / Selected Chapel) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div
+              style={{
+                width: '100%',
+                height: '220px',
+                borderRadius: '12px',
+                overflow: 'hidden',
+                backgroundColor: '#e2e8f0',
+                border: '1px solid #dbe2ea',
+                position: 'relative',
+                boxShadow: '0 4px 12px rgba(24, 54, 85, 0.08)',
+              }}
+            >
+              <ShimmerImage
+                key={imageUrl}
+                src={imageUrl}
+                alt={
+                  hasBranch && currentSelectedBranch?.branchName
+                    ? currentSelectedBranch.branchName
+                    : hasChapel && currentSelectedChapel?.name
+                    ? currentSelectedChapel.name
+                    : home.name
+                }
+                width="100%"
+                height="100%"
+                objectFit="cover"
+                fallbackSrc={FALLBACK_FACILITY_PHOTO}
+              />
+
+              {(home.customNote || home.program || home.customNote2) && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '12px',
+                    right: '12px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'flex-end',
+                    gap: '6px',
+                    maxWidth: 'calc(100% - 24px)',
+                    zIndex: 2,
+                  }}
+                >
+                  {(home.customNote || home.program) && (
+                    <div
+                      style={{
+                        backgroundColor: home.noteColor || '#008000',
+                        color: '#ffffff',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                      }}
+                    >
+                      • {home.customNote || home.program}
+                    </div>
+                  )}
+                  {home.customNote2 && (
+                    <div
+                      style={{
+                        backgroundColor: home.noteColor2 || '#ea580c',
+                        color: '#ffffff',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        textTransform: 'uppercase',
+                        boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
+                      }}
+                    >
+                      • {home.customNote2}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hasMultiplePhotos && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevPhoto}
+                    aria-label={lang === 'es' ? 'Foto anterior' : 'Previous photo'}
+                    style={{
+                      position: 'absolute',
+                      left: '10px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '50%',
+                      border: '1px solid rgba(255,255,255,0.45)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.58)',
+                      color: '#ffffff',
+                      fontSize: '20px',
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 2,
+                      backdropFilter: 'blur(3px)',
+                    }}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextPhoto}
+                    aria-label={lang === 'es' ? 'Siguiente foto' : 'Next photo'}
+                    style={{
+                      position: 'absolute',
+                      right: '10px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '50%',
+                      border: '1px solid rgba(255,255,255,0.45)',
+                      backgroundColor: 'rgba(15, 23, 42, 0.58)',
+                      color: '#ffffff',
+                      fontSize: '20px',
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      zIndex: 2,
+                      backdropFilter: 'blur(3px)',
+                    }}
+                  >
+                    ›
+                  </button>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      bottom: '10px',
+                      backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                      color: '#ffffff',
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      letterSpacing: '0.03em',
+                      zIndex: 2,
+                      backdropFilter: 'blur(3px)',
+                    }}
+                  >
+                    {safePhotoIndex + 1} / {activePhotos.length}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {hasMultiplePhotos && (
               <div
                 style={{
-                  position: 'absolute',
-                  top: '12px',
-                  right: '12px',
                   display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'flex-end',
-                  gap: '6px',
-                  maxWidth: 'calc(100% - 24px)',
+                  alignItems: 'center',
+                  gap: '8px',
+                  overflowX: 'auto',
+                  paddingBottom: '2px',
                 }}
               >
-                {(home.customNote || home.program) && (
-                  <div
-                    style={{
-                      backgroundColor: home.noteColor || '#008000',
-                      color: '#ffffff',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      letterSpacing: '0.04em',
-                      textTransform: 'uppercase',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                    }}
-                  >
-                    • {home.customNote || home.program}
-                  </div>
-                )}
-                {home.customNote2 && (
-                  <div
-                    style={{
-                      backgroundColor: home.noteColor2 || '#ea580c',
-                      color: '#ffffff',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      letterSpacing: '0.04em',
-                      textTransform: 'uppercase',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                    }}
-                  >
-                    • {home.customNote2}
-                  </div>
-                )}
+                {activePhotos.map((photoUrl, pIdx) => {
+                  const isActiveThumb = pIdx === safePhotoIndex;
+                  return (
+                    <button
+                      key={`${photoUrl}-${pIdx}`}
+                      type="button"
+                      onClick={() => setActivePhotoIndex(pIdx)}
+                      aria-label={`View photo ${pIdx + 1}`}
+                      style={{
+                        width: '62px',
+                        height: '46px',
+                        padding: 0,
+                        borderRadius: '7px',
+                        overflow: 'hidden',
+                        border: isActiveThumb ? '2.5px solid #183655' : '1.5px solid #cbd5e1',
+                        opacity: isActiveThumb ? 1 : 0.72,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                        backgroundColor: '#e2e8f0',
+                        boxShadow: isActiveThumb ? '0 2px 6px rgba(24, 54, 85, 0.22)' : 'none',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <img
+                        src={photoUrl}
+                        alt={`Thumbnail ${pIdx + 1}`}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

@@ -94,7 +94,7 @@ export default function SelectService({ onBack, onContinue }) {
               funeralServiceHours: (hp.funeralServiceHours !== undefined && hp.funeralServiceHours !== null && hp.funeralServiceHours !== '' && !isNaN(Number(hp.funeralServiceHours))) ? Number(hp.funeralServiceHours) : (combined[existingIdx].funeralServiceHours !== undefined ? Number(combined[existingIdx].funeralServiceHours) : 0),
               transferMiles: (hp.transferMiles !== undefined && hp.transferMiles !== null && hp.transferMiles !== '' && !isNaN(Number(hp.transferMiles))) ? Number(hp.transferMiles) : (combined[existingIdx].transferMiles !== undefined ? Number(combined[existingIdx].transferMiles) : 25),
               displayOrder: hp.displayOrder !== undefined ? Number(hp.displayOrder) : (combined[existingIdx].displayOrder !== undefined ? Number(combined[existingIdx].displayOrder) : 0),
-              manualTax: (hp.manualTax !== undefined && hp.manualTax !== null && hp.manualTax !== '' && !isNaN(Number(hp.manualTax))) ? Math.max(0, Number(hp.manualTax)) : (combined[existingIdx].manualTax !== undefined ? Math.max(0, Number(combined[existingIdx].manualTax)) : 0),
+              hiddenCharge: (hp.hiddenCharge !== undefined && hp.hiddenCharge !== null && hp.hiddenCharge !== '' && !isNaN(Number(hp.hiddenCharge))) ? Math.max(0, Number(hp.hiddenCharge)) : (combined[existingIdx].hiddenCharge !== undefined ? Math.max(0, Number(combined[existingIdx].hiddenCharge)) : 0),
             };
           } else {
             combined.push({
@@ -113,7 +113,7 @@ export default function SelectService({ onBack, onContinue }) {
               funeralServiceHours: (hp.funeralServiceHours !== undefined && hp.funeralServiceHours !== null && hp.funeralServiceHours !== '' && !isNaN(Number(hp.funeralServiceHours))) ? Number(hp.funeralServiceHours) : 0,
               transferMiles: (hp.transferMiles !== undefined && hp.transferMiles !== null && hp.transferMiles !== '' && !isNaN(Number(hp.transferMiles))) ? Number(hp.transferMiles) : 25,
               displayOrder: hp.displayOrder !== undefined ? Number(hp.displayOrder) : 0,
-              manualTax: (hp.manualTax !== undefined && hp.manualTax !== null && hp.manualTax !== '' && !isNaN(Number(hp.manualTax))) ? Math.max(0, Number(hp.manualTax)) : 0,
+              hiddenCharge: (hp.hiddenCharge !== undefined && hp.hiddenCharge !== null && hp.hiddenCharge !== '' && !isNaN(Number(hp.hiddenCharge))) ? Math.max(0, Number(hp.hiddenCharge)) : 0,
               isCustom: true,
             });
           }
@@ -222,39 +222,6 @@ export default function SelectService({ onBack, onContinue }) {
 
   return (
     <div>
-      {/* Prominent Active Funeral Home Header */}
-      {selectedLocationName && (
-        <div
-          className="currently-quoting-banner"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            backgroundColor: '#eff6ff',
-            border: '1.5px solid #93c5fd',
-            borderRadius: '10px',
-            padding: '8px 16px',
-            marginBottom: '16px',
-            boxShadow: '0 1px 3px rgba(30, 58, 138, 0.06)'
-          }}
-        >
-          <span style={{ fontSize: '18px' }}>🏛️</span>
-          <h3
-            className="text-primary"
-            style={{
-              margin: 0,
-              fontSize: '16.5px',
-              fontWeight: 800,
-              color: '#1d4ed8',
-              letterSpacing: '-0.2px',
-            }}
-          >
-            {isEs ? 'Cotizando Actualmente para: ' : 'Currently Quoting for: '}
-            <span style={{ color: '#1e3a8a', textDecoration: 'underline' }}>{selectedLocationName}</span>
-          </h3>
-        </div>
-      )}
-
       <h1 className="page-title">
         {t('service.title', lang === 'es' ? 'Seleccione el Servicio Funerario' : 'Select Funeral Service')}
       </h1>

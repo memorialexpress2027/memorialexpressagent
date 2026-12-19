@@ -655,15 +655,17 @@ export function calculateQuote(q, db) {
     westernGuaranteedPrice +
     felipeGuaranteedPrice;
 
-  // Taxes: Configurable per-funeral-home tax rate applied across all Section II (Merchandise) items + optional Manual Tax ($)
+  // Taxes: Configurable per-funeral-home tax rate applied strictly to Section II (Merchandise) items
   const defaultTaxRate = taxRateMultiplier;
   const guaranteedAddonsTotal = guaranteedAddonsBasePrice;
   const taxableAmount = (Number(casketPrice) || 0) + (Number(guaranteedAddonsTotal) || 0);
   const autoSalesTax = Math.round(taxableAmount * taxRateMultiplier * 100) / 100;
-  const rawManualTax = q.selectedServiceObject?.manualTax ?? q.serviceObj?.manualTax ?? q.manualTax;
-  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
-  const salesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
+  const salesTax = autoSalesTax;
   const casketSalesTax = Math.round((Number(casketPrice) || 0) * taxRateMultiplier * 100) / 100;
+
+  // Package-level hidden manual charge added silently to the final grand total
+  const rawHiddenCharge = q.selectedServiceObject?.hiddenCharge ?? q.serviceObj?.hiddenCharge ?? q.hiddenCharge;
+  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
 
   // Consulate / Ship Fees
   const consulateRate = h === 'murillo' ? 300 : (h === 'western' ? 995 : (h === 'felipe' ? 660 : 400));
@@ -687,7 +689,7 @@ export function calculateQuote(q, db) {
     felipeShipCharges +
     felipeCremationFee;
 
-  const total = s1 + s2 + ng;
+  const total = Math.round((s1 + s2 + ng + hiddenCharge) * 100) / 100;
 
   return {
     s1,
@@ -695,6 +697,7 @@ export function calculateQuote(q, db) {
     totalGuaranteed: s1 + s2,
     ng,
     total,
+    hiddenCharge,
     customItemsSum,
     customNonGuaranteedItems: q.customNonGuaranteedItems || [],
     casket: casket || null,
@@ -707,7 +710,6 @@ export function calculateQuote(q, db) {
     chapelExtra,
     salesTax,
     autoSalesTax,
-    manualTax,
     taxRate: taxRatePercent,
     taxRateMultiplier,
     casketSalesTax,

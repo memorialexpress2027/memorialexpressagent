@@ -1039,37 +1039,6 @@ export default function AddonsOptions({ onBack, onContinue }) {
   return (
     <div className="addons-options-container">
       {/* Prominent Active Funeral Home Header */}
-      {selectedLocationName && (
-        <div
-          className="currently-quoting-banner"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '10px',
-            backgroundColor: '#eff6ff',
-            border: '1.5px solid #93c5fd',
-            borderRadius: '10px',
-            padding: '8px 16px',
-            marginBottom: '16px',
-            boxShadow: '0 1px 3px rgba(30, 58, 138, 0.06)'
-          }}
-        >
-          <span style={{ fontSize: '18px' }}>🏛️</span>
-          <h3
-            style={{
-              margin: 0,
-              fontSize: '15.5px',
-              fontWeight: 700,
-              color: '#1e40af',
-              letterSpacing: '-0.2px',
-            }}
-          >
-            {isEs ? 'Cotizando actualmente para: ' : 'Currently Quoting for: '}
-            <span style={{ color: '#1d4ed8', fontWeight: 800 }}>{selectedLocationName}</span>
-          </h3>
-        </div>
-      )}
-
       {/* 1. Header & Subtitle */}
       <h1
         className="page-title"

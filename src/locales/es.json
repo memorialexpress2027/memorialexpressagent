@@ -33,6 +33,7 @@
   "steps": {
     "location_home": "Ubicación y Funeraria",
     "verify_home": "Verificar Funeraria",
+    "select_product": "Seleccionar Producto",
     "select_service": "Seleccionar Servicio",
     "choose_casket": "Elegir Ataúd",
     "addons_options": "Opciones y Extras",

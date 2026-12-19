@@ -159,18 +159,20 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
-  // Sales tax across all Section II (Merchandise) items + package-level Manual Tax ($)
+  // Sales tax strictly across Section II (Merchandise) items
   const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
   const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
-  const rawManualTax =
-    quote?.selectedServiceObject?.manualTax ??
-    quote?.serviceObj?.manualTax ??
-    calculation?.serviceObj?.manualTax ??
-    (quote?.manualTax !== undefined && quote?.manualTax !== null && quote?.manualTax !== ''
-      ? quote.manualTax
-      : calculation?.manualTax);
-  const manualTax = Math.max(0, Math.round((Number(rawManualTax) || 0) * 100) / 100);
-  const dynamicSalesTax = Math.round((autoSalesTax + manualTax) * 100) / 100;
+  const dynamicSalesTax = autoSalesTax;
+
+  // Package-level hidden manual charge added silently to the final grand total
+  const rawHiddenCharge =
+    quote?.selectedServiceObject?.hiddenCharge ??
+    quote?.serviceObj?.hiddenCharge ??
+    calculation?.serviceObj?.hiddenCharge ??
+    (quote?.hiddenCharge !== undefined && quote?.hiddenCharge !== null && quote?.hiddenCharge !== ''
+      ? quote.hiddenCharge
+      : calculation?.hiddenCharge);
+  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
 
   // Dynamic Selected Non-Guaranteed Add-ons (Flowers, Memorial Package, etc. - strictly excluding guaranteed items)
   const baseNonGuaranteed = Array.isArray(calculation?.addedAddons)
@@ -211,8 +213,8 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
 
   const customItemsTotal = customNonGuaranteedItems.reduce((sum, it) => sum + it.price, 0);
 
-  const dynamicTotalNonGuaranteed = dynamicAddonsTotal + customItemsTotal + dynamicSalesTax;
-  const dynamicGrandTotal = dynamicTotalGuaranteed + dynamicTotalNonGuaranteed;
+  const dynamicTotalNonGuaranteed = Math.round((dynamicAddonsTotal + customItemsTotal + dynamicSalesTax) * 100) / 100;
+  const dynamicGrandTotal = Math.round((dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge) * 100) / 100;
 
   const selectedBranch = quote?.selectedBranch || calculation?.selectedBranch;
   const dynamicFirmName = selectedBranch?.branchName || calculation?.firmName || (homeObj.name || quote?.homeName || 'Felipe Bagues Mortuary — Los Angeles (Funeral Home)');
@@ -610,25 +612,12 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     return { ...it, wrapped, height };
   });
 
-  // Build localized Sales Tax subtext and pre-measure wrapped lines so right subcolumn never overlaps
-  const salesTaxSubtext = (() => {
-    if (guaranteedAddonsTax > 0 && manualTax > 0) {
-      return isEs
-        ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} de impuesto manual)`
-        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)} + ${formatMoney(manualTax)} manual tax)`;
-    }
-    if (guaranteedAddonsTax > 0) {
-      return isEs
+  // Build localized Sales Tax subtext (strictly guaranteed add-ons tax if applicable; never mention hiddenCharge)
+  const salesTaxSubtext = guaranteedAddonsTax > 0
+    ? (isEs
         ? `(incluye ${taxRatePercent}% sobre mercancía garantizada: ${formatMoney(guaranteedAddonsTax)})`
-        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`;
-    }
-    if (manualTax > 0) {
-      return isEs
-        ? `(incluye ${formatMoney(manualTax)} de impuesto manual)`
-        : `(includes ${formatMoney(manualTax)} manual tax)`;
-    }
-    return '';
-  })();
+        : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`)
+    : '';
 
   let salesTaxSubtextWrapped = [];
   if (salesTaxSubtext) {
