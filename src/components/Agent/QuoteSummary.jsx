@@ -6,13 +6,27 @@ import { formatMoney, formatCurrency, formatCatalogPrice, SERVICES, getItemizedS
 import { generateFSAPdf } from '../../utils/FSA_Generator.js';
 import { QuoteSummarySkeleton } from '../common/SkeletonLoader.jsx';
 import InsuranceQuoterWidget from './InsuranceQuoterWidget.jsx';
+import { getAvailableProductsForHome } from '../../utils/underwritingData.js';
 
 export default function QuoteSummary({ onBack, onContinue }) {
   const { t } = useTranslation();
-  const { lang, quote, setQuote, calculation, db, addToast, selectCasket, selectedCasket } = useQuote();
+  const { lang, quote, calculation, db, addToast, selectCasket, selectedCasket, selectProduct } = useQuote();
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const isEs = lang === 'es';
+
+  // Rules-of-Hooks compliant Cart Integrity Validation:
+  // If this package skips/does not require a casket, ensure global state has selectedCasket cleared.
+  const hookServiceKey = quote?.service || 'one_day';
+  const hookServiceObj = quote?.selectedServiceObject || calculation?.serviceObj || {};
+  const hookCasketNeeded = isCasketNeeded(hookServiceObj || hookServiceKey, hookServiceObj);
+
+  useEffect(() => {
+    if (!calculation) return;
+    if (!hookCasketNeeded && (quote.casket || quote.selectedCasket || quote.selectedCasketObject)) {
+      selectCasket?.(null);
+    }
+  }, [calculation, hookCasketNeeded, quote.casket, quote.selectedCasket, quote.selectedCasketObject, selectCasket]);
 
   if (!calculation) {
     return (
@@ -58,9 +72,8 @@ export default function QuoteSummary({ onBack, onContinue }) {
             ? Number(quote.taxRate)
             : 11));
   const dynamicTaxRateMultiplier = taxRatePercent / 100;
-  const STATIC_SALES_TAX_RATE = dynamicTaxRateMultiplier;
-  const serviceKey = quote.service || 'one_day';
-  const serviceObj = quote.selectedServiceObject || calculation.serviceObj || {};
+  const serviceKey = hookServiceKey;
+  const serviceObj = hookServiceObj;
   const rawServiceDisplayName = getLocalizedText(serviceObj, 'packageName', lang) || quote.serviceName || SERVICES.find(s => s[0] === serviceKey)?.[1] || 'ONE-DAY FUNERAL';
   const serviceDisplayName = rawServiceDisplayName.toUpperCase();
 
@@ -71,20 +84,13 @@ export default function QuoteSummary({ onBack, onContinue }) {
   // Section II: Dynamic Casket Merchandise Details & Price
   // Casket Selection Guard: Strictly check if a casket was explicitly chosen (never fall back to calculation.s2 or alternative containers)
   // Cart Integrity: If package does not need a casket (like Direct Cremation), strictly force casket to null
-  const casketNeeded = isCasketNeeded(serviceObj || serviceKey, serviceObj);
+  const casketNeeded = hookCasketNeeded;
   const hasSelectedCasket = casketNeeded && Boolean(
     (quote?.selectedCasket && (quote.selectedCasket._id || quote.selectedCasket.id || quote.selectedCasket.name)) ||
     (quote?.selectedCasketObject && (quote.selectedCasketObject._id || quote.selectedCasketObject.id || quote.selectedCasketObject.name)) ||
     (quote?.casket && String(quote.casket).trim() !== '') ||
     (calculation?.casket && (calculation.casket._id || calculation.casket.id || calculation.casket.name))
   );
-
-  // Cart Integrity Validation: If this package skips/does not require a casket, ensure global state has selectedCasket cleared
-  useEffect(() => {
-    if (!casketNeeded && (quote.casket || quote.selectedCasket || quote.selectedCasketObject)) {
-      selectCasket?.(null);
-    }
-  }, [casketNeeded, quote.casket, quote.selectedCasket, quote.selectedCasketObject, selectCasket]);
 
   const casket = hasSelectedCasket
     ? (selectedCasket || quote?.selectedCasket || quote?.selectedCasketObject || calculation?.casket || quote?.casketObj || null)
@@ -107,7 +113,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
     : '';
   const dynamicModel = hasSelectedCasket && casket ? (casket.modelNumber || casket.model || '') : '';
 
-  // Guaranteed Add-ons from Step 5 (strictly based on isGuaranteedItem; excludes non-guaranteed items & Memorial Package)
+  // Guaranteed Add-ons from Step 6 (strictly based on isGuaranteedItem; excludes non-guaranteed items & Memorial Package)
   const rawGuaranteedCandidates = Array.isArray(quote.guaranteedAddons) && quote.guaranteedAddons.length > 0
     ? quote.guaranteedAddons
     : (Array.isArray(quote.selectedAddonObjects) ? quote.selectedAddonObjects : []);
@@ -120,15 +126,15 @@ export default function QuoteSummary({ onBack, onContinue }) {
     0
   );
 
-  // Sales tax on guaranteed merchandise (itemPrice * dynamicTaxRateMultiplier)
-  const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier * 100) / 100;
+  // Sales tax on guaranteed merchandise (itemPrice * dynamicTaxRateMultiplier), rounded to whole dollars
+  const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier);
 
   // Add base price of any selected guaranteedAddons to TOTAL MERCHANDISE & TOTAL GUARANTEED FUNERAL PRICE
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
   // Non-Guaranteed Cash Advance Items:
-  // 1. Dynamic Selected Non-Guaranteed Add-ons from Step 5 (Flowers, Dove release, Music, Memorial Package, etc.)
+  // 1. Dynamic Selected Non-Guaranteed Add-ons from Step 6 (Flowers, Dove release, Music, Memorial Package, etc.)
   const baseNonGuaranteed = Array.isArray(quote.nonGuaranteedAddons) && quote.nonGuaranteedAddons.length > 0
     ? quote.nonGuaranteedAddons
     : (Array.isArray(calculation.addedAddons) ? calculation.addedAddons : (quote.selectedAddonObjects || []));
@@ -155,9 +161,9 @@ export default function QuoteSummary({ onBack, onContinue }) {
     0
   );
 
-  // 2. Dynamic Sales Tax strictly across Section II (Merchandise) items
-  const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
-  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  // 2. Dynamic Sales Tax strictly across Section II (Merchandise) items (whole dollars)
+  const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier);
+  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier);
   const dynamicSalesTax = autoSalesTax;
 
   // Package-level hidden manual charge added silently to the final grand total
@@ -167,7 +173,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
     calculation?.serviceObj?.hiddenCharge ??
     quote.hiddenCharge ??
     calculation?.hiddenCharge;
-  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
+  const hiddenCharge = Math.max(0, Math.round(Number(rawHiddenCharge) || 0));
 
   const salesTaxSubtext = guaranteedAddonsTax > 0
     ? (isEs
@@ -175,21 +181,22 @@ export default function QuoteSummary({ onBack, onContinue }) {
         : `(includes ${taxRatePercent}% tax on guaranteed items: ${formatMoney(guaranteedAddonsTax)})`)
     : '';
 
-  // Custom manual non-guaranteed items from Step 5
+  // Custom manual non-guaranteed items from Step 6 (rounded to whole dollars)
   const customNonGuaranteedItems = (Array.isArray(quote.customNonGuaranteedItems)
     ? quote.customNonGuaranteedItems
     : (Array.isArray(calculation.customNonGuaranteedItems) ? calculation.customNonGuaranteedItems : []))
     .filter(item => item && item.name && item.name.trim() !== '')
     .map(item => ({
       name: item.name.trim(),
-      price: Math.max(0, parseFloat(item.price) || 0)
+      price: Math.round(Math.max(0, parseFloat(item.price) || 0))
     }));
 
   const customItemsTotal = customNonGuaranteedItems.reduce((sum, item) => sum + item.price, 0);
 
-  // Non-guaranteed total & Final Combined Grand Total (silently including package hiddenCharge)
-  const dynamicTotalNonGuaranteed = Math.round((dynamicAddonsTotal + customItemsTotal + dynamicSalesTax) * 100) / 100;
-  const dynamicGrandTotal = Math.round((dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge) * 100) / 100;
+  // Non-guaranteed total & Final Combined Grand Total (whole dollars, silently including package hiddenCharge)
+  const dynamicTotalNonGuaranteed = Math.round(dynamicAddonsTotal + customItemsTotal + dynamicSalesTax);
+  const dynamicGrandTotal = Math.round(dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge);
+  const availableProducts = getAvailableProductsForHome(homeObj);
 
   // Dynamic Funeral Firm Details (Checks selectedBranch first, matching FSA_Generator.js)
   const selectedBranch = quote?.selectedBranch || calculation?.selectedBranch;
@@ -882,7 +889,7 @@ export default function QuoteSummary({ onBack, onContinue }) {
 
             return (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
-                {/* Left Box: Step 5 Addons (excluding Disposition Permit) */}
+                {/* Left Box: Step 6 Addons (excluding Disposition Permit) */}
                 <div style={{ borderRight: '1.5px solid #000000' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
                     <tbody>
@@ -1250,6 +1257,8 @@ export default function QuoteSummary({ onBack, onContinue }) {
         productId={quote.selectedProduct}
         initialFaceAmount={dynamicGrandTotal}
         lang={lang}
+        availableProducts={availableProducts}
+        onSwitchProduct={selectProduct}
       />
     </div>
   );

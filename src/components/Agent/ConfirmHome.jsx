@@ -4,6 +4,212 @@ import { useQuote } from '../../context/QuoteContext.jsx';
 import Button from '../common/Button.jsx';
 import ShimmerImage from '../common/ShimmerImage.jsx';
 
+const FALLBACK_FACILITY_PHOTO =
+  'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80';
+
+function InlineLocationGallery({ photos = [], altPrefix = '', accentColor = '#16a34a', lang = 'en' }) {
+  const cleanPhotos = Array.isArray(photos) ? photos.filter(Boolean) : [];
+  const photosKey = cleanPhotos.join('|');
+  const [photoIdx, setPhotoIdx] = useState(0);
+
+  useEffect(() => {
+    setPhotoIdx(0);
+  }, [photosKey]);
+
+  if (cleanPhotos.length === 0) return null;
+
+  const safeIdx = photoIdx < cleanPhotos.length ? photoIdx : 0;
+  const activeUrl = cleanPhotos[safeIdx];
+  const hasMultiple = cleanPhotos.length > 1;
+
+  const stopBubble = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handlePrev = (e) => {
+    stopBubble(e);
+    setPhotoIdx((prev) => (prev - 1 + cleanPhotos.length) % cleanPhotos.length);
+  };
+
+  const handleNext = (e) => {
+    stopBubble(e);
+    setPhotoIdx((prev) => (prev + 1) % cleanPhotos.length);
+  };
+
+  const handleThumbClick = (e, idx) => {
+    stopBubble(e);
+    setPhotoIdx(idx);
+  };
+
+  return (
+    <div
+      onClick={stopBubble}
+      style={{
+        marginTop: '12px',
+        paddingTop: '12px',
+        borderTop: `1px solid ${accentColor === '#16a34a' ? '#bbf7d0' : '#bae6fd'}`,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+        cursor: 'default',
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          height: '260px',
+          maxHeight: '280px',
+          borderRadius: '10px',
+          overflow: 'hidden',
+          backgroundColor: '#e2e8f0',
+          border: '1px solid #cbd5e1',
+          position: 'relative',
+          boxShadow: '0 3px 10px rgba(15, 23, 42, 0.08)',
+        }}
+      >
+        <ShimmerImage
+          key={activeUrl}
+          src={activeUrl}
+          alt={`${altPrefix || 'Location'} photo ${safeIdx + 1}`}
+          width="100%"
+          height="100%"
+          objectFit="cover"
+          fallbackSrc={FALLBACK_FACILITY_PHOTO}
+        />
+
+        {hasMultiple && (
+          <>
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label={lang === 'es' ? 'Foto anterior' : 'Previous photo'}
+              style={{
+                position: 'absolute',
+                left: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.45)',
+                backgroundColor: 'rgba(15, 23, 42, 0.62)',
+                color: '#ffffff',
+                fontSize: '19px',
+                fontWeight: 700,
+                lineHeight: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                zIndex: 2,
+                backdropFilter: 'blur(3px)',
+              }}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label={lang === 'es' ? 'Siguiente foto' : 'Next photo'}
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.45)',
+                backgroundColor: 'rgba(15, 23, 42, 0.62)',
+                color: '#ffffff',
+                fontSize: '19px',
+                fontWeight: 700,
+                lineHeight: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                zIndex: 2,
+                backdropFilter: 'blur(3px)',
+              }}
+            >
+              ›
+            </button>
+            <div
+              style={{
+                position: 'absolute',
+                right: '10px',
+                bottom: '10px',
+                backgroundColor: 'rgba(15, 23, 42, 0.74)',
+                color: '#ffffff',
+                padding: '3px 9px',
+                borderRadius: '999px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                letterSpacing: '0.03em',
+                zIndex: 2,
+                backdropFilter: 'blur(3px)',
+              }}
+            >
+              {safeIdx + 1} / {cleanPhotos.length}
+            </div>
+          </>
+        )}
+      </div>
+
+      {hasMultiple && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            overflowX: 'auto',
+            paddingBottom: '2px',
+          }}
+        >
+          {cleanPhotos.map((thumbUrl, tIdx) => {
+            const isCurrent = tIdx === safeIdx;
+            return (
+              <button
+                key={`${thumbUrl}-${tIdx}`}
+                type="button"
+                onClick={(e) => handleThumbClick(e, tIdx)}
+                aria-label={`${altPrefix || 'Location'} thumbnail ${tIdx + 1}`}
+                style={{
+                  width: '58px',
+                  height: '42px',
+                  padding: 0,
+                  borderRadius: '6px',
+                  overflow: 'hidden',
+                  border: isCurrent ? `2.5px solid ${accentColor}` : '1.5px solid #cbd5e1',
+                  opacity: isCurrent ? 1 : 0.72,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  backgroundColor: '#e2e8f0',
+                  boxShadow: isCurrent ? '0 2px 6px rgba(15, 23, 42, 0.18)' : 'none',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <img
+                  src={thumbUrl}
+                  alt={`${altPrefix || 'Location'} thumbnail ${tIdx + 1}`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ConfirmHome({ onBack, onContinue }) {
   const { t } = useTranslation();
   const {
@@ -135,11 +341,12 @@ export default function ConfirmHome({ onBack, onContinue }) {
   };
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const homeIdentityKey = String(home._id || home.id || home.name || '');
 
-  // Reset gallery index whenever active location selection changes
+  // Reset top hero gallery index only when switching to a different main funeral home
   useEffect(() => {
     setActivePhotoIndex(0);
-  }, [isMainSelected, currentSelectedBranch, currentSelectedChapel]);
+  }, [homeIdentityKey]);
 
   // Validation: require either Main Location, ONE Branch, OR ONE Chapel (never a combination)
   const hasMain = Boolean(isMainLocationActive);
@@ -176,9 +383,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
           ? Number(quote.taxRate)
           : 11);
 
-  const FALLBACK_FACILITY_PHOTO =
-    'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80';
-
+  // Top hero photo container always stays locked to the main funeral home's own photos
   const mainHomePhotos = (() => {
     if (Array.isArray(home.photos) && home.photos.filter(Boolean).length > 0) {
       return home.photos.filter(Boolean);
@@ -187,29 +392,17 @@ export default function ConfirmHome({ onBack, onContinue }) {
     return single ? [single] : [];
   })();
 
-  const activePhotos = (() => {
-    if (hasBranch && Array.isArray(currentSelectedBranch?.photos) && currentSelectedBranch.photos.filter(Boolean).length > 0) {
-      return currentSelectedBranch.photos.filter(Boolean);
-    }
-    if (hasChapel && Array.isArray(currentSelectedChapel?.photos) && currentSelectedChapel.photos.filter(Boolean).length > 0) {
-      return currentSelectedChapel.photos.filter(Boolean);
-    }
-    if (mainHomePhotos.length > 0) {
-      return mainHomePhotos;
-    }
-    return [FALLBACK_FACILITY_PHOTO];
-  })();
-
-  const safePhotoIndex = activePhotoIndex < activePhotos.length ? activePhotoIndex : 0;
-  const imageUrl = activePhotos[safePhotoIndex] || FALLBACK_FACILITY_PHOTO;
-  const hasMultiplePhotos = activePhotos.length > 1;
+  const heroPhotos = mainHomePhotos.length > 0 ? mainHomePhotos : [FALLBACK_FACILITY_PHOTO];
+  const safePhotoIndex = activePhotoIndex < heroPhotos.length ? activePhotoIndex : 0;
+  const imageUrl = heroPhotos[safePhotoIndex] || FALLBACK_FACILITY_PHOTO;
+  const hasMultiplePhotos = mainHomePhotos.length > 1;
 
   const handlePrevPhoto = () => {
-    setActivePhotoIndex((prev) => (prev - 1 + activePhotos.length) % activePhotos.length);
+    setActivePhotoIndex((prev) => (prev - 1 + heroPhotos.length) % heroPhotos.length);
   };
 
   const handleNextPhoto = () => {
-    setActivePhotoIndex((prev) => (prev + 1) % activePhotos.length);
+    setActivePhotoIndex((prev) => (prev + 1) % heroPhotos.length);
   };
 
   const addressText = [
@@ -254,7 +447,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
             marginBottom: '22px',
           }}
         >
-          {/* Dynamic Location Photo Gallery (Main Facility / Selected Branch / Selected Chapel) */}
+          {/* Main Facility Photo Hero (always shows main funeral home photo/logo intact) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div
               style={{
@@ -271,13 +464,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
               <ShimmerImage
                 key={imageUrl}
                 src={imageUrl}
-                alt={
-                  hasBranch && currentSelectedBranch?.branchName
-                    ? currentSelectedBranch.branchName
-                    : hasChapel && currentSelectedChapel?.name
-                    ? currentSelectedChapel.name
-                    : home.name
-                }
+                alt={home.name}
                 width="100%"
                 height="100%"
                 objectFit="cover"
@@ -409,7 +596,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
                       backdropFilter: 'blur(3px)',
                     }}
                   >
-                    {safePhotoIndex + 1} / {activePhotos.length}
+                    {safePhotoIndex + 1} / {heroPhotos.length}
                   </div>
                 </>
               )}
@@ -425,7 +612,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
                   paddingBottom: '2px',
                 }}
               >
-                {activePhotos.map((photoUrl, pIdx) => {
+                {heroPhotos.map((photoUrl, pIdx) => {
                   const isActiveThumb = pIdx === safePhotoIndex;
                   return (
                     <button
@@ -691,66 +878,118 @@ export default function ConfirmHome({ onBack, onContinue }) {
             {/* Option 2..N: Defined Branches */}
             {branches.map((b, bIdx) => {
               const isSelected = isBranchActive(b);
+              const branchPhotos = Array.isArray(b.photos) ? b.photos.filter(Boolean) : [];
+              const shouldExpandBranch = isSelected && branchPhotos.length > 0;
               return (
-                <label
+                <div
                   key={bIdx}
-                  onClick={() => handleSelectBranch(b)}
                   style={{
                     display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
+                    flexDirection: 'column',
                     padding: '14px 16px',
                     backgroundColor: isSelected ? '#f0f9ff' : '#ffffff',
                     border: isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1',
                     borderRadius: '12px',
-                    cursor: 'pointer',
                     transition: 'all 0.15s ease-in-out',
                     boxShadow: isSelected ? '0 2px 8px rgba(2, 132, 199, 0.15)' : '0 1px 3px rgba(0,0,0,0.02)',
+                    gridColumn: shouldExpandBranch ? '1 / -1' : undefined,
                   }}
                 >
-                  <input
-                    type="radio"
-                    name="serviceLocationChoice"
-                    checked={isSelected}
-                    onChange={() => handleSelectBranch(b)}
+                  <label
+                    onClick={() => handleSelectBranch(b)}
                     style={{
-                      marginTop: '3px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '12px',
                       cursor: 'pointer',
-                      width: '18px',
-                      height: '18px',
-                      accentColor: '#0284c7',
+                      width: '100%',
                     }}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div
+                  >
+                    <input
+                      type="radio"
+                      name="serviceLocationChoice"
+                      checked={isSelected}
+                      onChange={() => handleSelectBranch(b)}
                       style={{
-                        fontSize: '14px',
-                        fontWeight: 700,
-                        color: isSelected ? '#0369a1' : '#1e293b',
-                        marginBottom: '3px',
-                        lineHeight: 1.3,
+                        marginTop: '3px',
+                        cursor: 'pointer',
+                        width: '18px',
+                        height: '18px',
+                        accentColor: '#0284c7',
+                        flexShrink: 0,
                       }}
-                    >
-                      {b.branchName}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          marginBottom: '3px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: '14px',
+                            fontWeight: 700,
+                            color: isSelected ? '#0369a1' : '#1e293b',
+                            lineHeight: 1.3,
+                          }}
+                        >
+                          {b.branchName}
+                        </div>
+                        {!isSelected && branchPhotos.length > 0 && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              backgroundColor: '#f0f9ff',
+                              color: '#0369a1',
+                              border: '1px solid #bae6fd',
+                              borderRadius: '999px',
+                              padding: '1px 8px',
+                              fontSize: '11px',
+                              fontWeight: 650,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            📷 {branchPhotos.length}{' '}
+                            {lang === 'es'
+                              ? (branchPhotos.length === 1 ? 'foto' : 'fotos')
+                              : (branchPhotos.length === 1 ? 'photo' : 'photos')}
+                          </span>
+                        )}
+                      </div>
+                      {(b.streetAddress || b.city || b.zipCode) && (
+                        <div style={{ fontSize: '12px', color: '#64748b' }}>
+                          📍 {[b.streetAddress, b.city, b.zipCode].filter(Boolean).join(', ')}
+                          {b.county ? ` (${b.county})` : ''}
+                        </div>
+                      )}
+                      {b.phone && (
+                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                          📞 {b.phone}
+                        </div>
+                      )}
+                      {b.briefNote && (
+                        <div style={{ fontSize: '11.5px', color: '#0369a1', fontStyle: 'italic', marginTop: '2px' }}>
+                          📝 {b.briefNote}
+                        </div>
+                      )}
                     </div>
-                    {(b.streetAddress || b.city || b.zipCode) && (
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        📍 {[b.streetAddress, b.city, b.zipCode].filter(Boolean).join(', ')}
-                        {b.county ? ` (${b.county})` : ''}
-                      </div>
-                    )}
-                    {b.phone && (
-                      <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                        📞 {b.phone}
-                      </div>
-                    )}
-                    {b.briefNote && (
-                      <div style={{ fontSize: '11.5px', color: '#0369a1', fontStyle: 'italic', marginTop: '2px' }}>
-                        📝 {b.briefNote}
-                      </div>
-                    )}
-                  </div>
-                </label>
+                  </label>
+                  {shouldExpandBranch && (
+                    <InlineLocationGallery
+                      photos={branchPhotos}
+                      altPrefix={b.branchName || b.city || home.name}
+                      accentColor="#0284c7"
+                      lang={lang}
+                    />
+                  )}
+                </div>
               );
             })}
           </div>
@@ -807,94 +1046,146 @@ export default function ConfirmHome({ onBack, onContinue }) {
           >
             {availableChapels.map((chapel, idx) => {
               const selected = isChapelActive(chapel);
+              const chapelPhotos = Array.isArray(chapel.photos) ? chapel.photos.filter(Boolean) : [];
+              const shouldExpandChapel = selected && chapelPhotos.length > 0;
               return (
-                <label
+                <div
                   key={chapel.id || idx}
-                  onClick={() => handleSelectChapel(chapel)}
                   style={{
                     display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
+                    flexDirection: 'column',
                     padding: '14px 16px',
                     backgroundColor: selected ? '#f0fdf4' : '#ffffff',
                     border: selected ? '2px solid #16a34a' : '1px solid #cbd5e1',
                     borderRadius: '12px',
-                    cursor: 'pointer',
                     transition: 'all 0.15s ease-in-out',
                     boxShadow: selected ? '0 2px 8px rgba(22, 163, 74, 0.15)' : '0 1px 3px rgba(0,0,0,0.02)',
+                    gridColumn: shouldExpandChapel ? '1 / -1' : undefined,
                   }}
                 >
-                  <input
-                    type="radio"
-                    name="serviceLocationChoice"
-                    checked={selected}
-                    onChange={() => handleSelectChapel(chapel)}
+                  <label
+                    onClick={() => handleSelectChapel(chapel)}
                     style={{
-                      marginTop: '3px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '12px',
                       cursor: 'pointer',
-                      width: '18px',
-                      height: '18px',
-                      accentColor: '#16a34a',
+                      width: '100%',
                     }}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div
+                  >
+                    <input
+                      type="radio"
+                      name="serviceLocationChoice"
+                      checked={selected}
+                      onChange={() => handleSelectChapel(chapel)}
                       style={{
-                        fontSize: '14px',
-                        fontWeight: 700,
-                        color: selected ? '#14532d' : '#1e293b',
-                        marginBottom: '3px',
-                        lineHeight: 1.3,
+                        marginTop: '3px',
+                        cursor: 'pointer',
+                        width: '18px',
+                        height: '18px',
+                        accentColor: '#16a34a',
+                        flexShrink: 0,
                       }}
-                    >
-                      {chapel.name}
-                    </div>
-                    {(chapel.city || chapel.zip) && (
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <div
                         style={{
-                          fontSize: '12px',
-                          color: '#64748b',
-                          marginBottom: '6px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          marginBottom: '3px',
                         }}
                       >
-                        📍 {chapel.city} {chapel.zip ? `(${chapel.zip})` : ''}
-                      </div>
-                    )}
-                    <div>
-                      {chapel.surcharge > 0 ? (
-                        <span
+                        <div
                           style={{
-                            display: 'inline-block',
-                            backgroundColor: '#fef2f2',
-                            color: '#b91c1c',
-                            border: '1px solid #fecaca',
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            fontSize: '11.5px',
+                            fontSize: '14px',
                             fontWeight: 700,
+                            color: selected ? '#14532d' : '#1e293b',
+                            lineHeight: 1.3,
                           }}
                         >
-                          +${chapel.surcharge.toLocaleString()} {lang === 'es' ? 'Recargo' : 'Surcharge'}
-                        </span>
-                      ) : (
-                        <span
+                          {chapel.name}
+                        </div>
+                        {!selected && chapelPhotos.length > 0 && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              backgroundColor: '#f0fdf4',
+                              color: '#15803d',
+                              border: '1px solid #bbf7d0',
+                              borderRadius: '999px',
+                              padding: '1px 8px',
+                              fontSize: '11px',
+                              fontWeight: 650,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            📷 {chapelPhotos.length}{' '}
+                            {lang === 'es'
+                              ? (chapelPhotos.length === 1 ? 'foto' : 'fotos')
+                              : (chapelPhotos.length === 1 ? 'photo' : 'photos')}
+                          </span>
+                        )}
+                      </div>
+                      {(chapel.city || chapel.zip) && (
+                        <div
                           style={{
-                            display: 'inline-block',
-                            backgroundColor: '#f1f5f9',
-                            color: '#475569',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            fontSize: '11.5px',
-                            fontWeight: 600,
+                            fontSize: '12px',
+                            color: '#64748b',
+                            marginBottom: '6px',
                           }}
                         >
-                          {lang === 'es' ? 'Sin recargo adicional' : 'Standard Location ($0 Surcharge)'}
-                        </span>
+                          📍 {chapel.city} {chapel.zip ? `(${chapel.zip})` : ''}
+                        </div>
                       )}
+                      <div>
+                        {chapel.surcharge > 0 ? (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              backgroundColor: '#fef2f2',
+                              color: '#b91c1c',
+                              border: '1px solid #fecaca',
+                              borderRadius: '6px',
+                              padding: '2px 8px',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                            }}
+                          >
+                            +${chapel.surcharge.toLocaleString()} {lang === 'es' ? 'Recargo' : 'Surcharge'}
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              backgroundColor: '#f1f5f9',
+                              color: '#475569',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '6px',
+                              padding: '2px 8px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {lang === 'es' ? 'Sin recargo adicional' : 'Standard Location ($0 Surcharge)'}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </label>
+                  </label>
+                  {shouldExpandChapel && (
+                    <InlineLocationGallery
+                      photos={chapelPhotos}
+                      altPrefix={chapel.name || chapel.city || home.name}
+                      accentColor="#16a34a"
+                      lang={lang}
+                    />
+                  )}
+                </div>
               );
             })}
           </div>

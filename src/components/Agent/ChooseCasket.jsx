@@ -27,7 +27,7 @@ export default function ChooseCasket({ onBack, onContinue }) {
     quote.homeId ||
     '';
 
-  // Selected Service Package from Step 3
+  // Selected Service Package from Step 4 (index 3)
   const selectedPackageId = String(
     quote?.selectedServiceObject?._id ||
     quote?.selectedServiceObject?.id ||
@@ -52,6 +52,7 @@ export default function ChooseCasket({ onBack, onContinue }) {
 
   const [caskets, setCaskets] = useState([]);
   const [isSyncing, setIsSyncing] = useState(true);
+  const [hasFetchedOnce, setHasFetchedOnce] = useState(false);
   const [error, setError] = useState(null);
   const [localSelectedCasket, setLocalSelectedCasket] = useState(() => {
     const sel = selectedCasket || quote.selectedCasketObject;
@@ -171,6 +172,7 @@ export default function ChooseCasket({ onBack, onContinue }) {
         if (isMounted) {
           setCaskets([]);
           setIsSyncing(false);
+          setHasFetchedOnce(true);
         }
         return;
       }
@@ -325,6 +327,7 @@ export default function ChooseCasket({ onBack, onContinue }) {
       } finally {
         if (isMounted) {
           setIsSyncing(false);
+          setHasFetchedOnce(true);
         }
       }
     }
@@ -336,18 +339,16 @@ export default function ChooseCasket({ onBack, onContinue }) {
     };
   }, [funeralHomeId, quote.service, quote.selectedServiceObject, selectedPackageId, selectedPackageName]);
 
-  // Safety Check in Casket Step (Step 4):
-  // Check the length of the available caskets/merchandise array.
-  // If the array is empty (length === 0), automatically dispatch an action to clear selectedCasket from the global state.
-  // This guarantees that if "No merchandise available" is displayed, the cart is mathematically empty.
+  // Safety Check in Casket Step:
+  // Only after initial fetch completes, if available caskets array is empty, clear selectedCasket from global state.
   useEffect(() => {
-    if (caskets.length === 0) {
+    if (!isSyncing && hasFetchedOnce && caskets.length === 0) {
       if (selectedCasket || quote.casket || quote.selectedCasketObject || localSelectedCasket) {
         setLocalSelectedCasket(null);
         selectCasket(null);
       }
     }
-  }, [caskets.length, selectedCasket, quote.casket, quote.selectedCasketObject, localSelectedCasket, selectCasket]);
+  }, [isSyncing, hasFetchedOnce, caskets.length, selectedCasket, quote.casket, quote.selectedCasketObject, localSelectedCasket, selectCasket]);
 
   // Keep local selection state in sync if global selectedCasket is cleared externally
   useEffect(() => {
@@ -398,12 +399,6 @@ export default function ChooseCasket({ onBack, onContinue }) {
     updatePriceOverride(casketKey, activePrice);
     onContinue();
   };
-
-  const selectedLocationName =
-    selectedFuneralHome?.name ||
-    quote?.homeName ||
-    quote?.selectedHomeObj?.name ||
-    '';
 
   return (
     <div>

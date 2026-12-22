@@ -60,7 +60,6 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
             ? Number(quote.taxRate)
             : 11));
   const dynamicTaxRateMultiplier = taxRatePercent / 100;
-  const STATIC_SALES_TAX_RATE = dynamicTaxRateMultiplier;
   const serviceKey = quote?.service || 'one_day';
   const serviceObj = quote?.selectedServiceObject || calculation?.serviceObj || {};
   const rawServiceTitle = (getLocalizedText(serviceObj, 'packageName', isEs ? 'es' : 'en') || quote?.serviceName || calculation?.serviceTitle || 'ONE-DAY FUNERAL').toUpperCase();
@@ -152,16 +151,15 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     0
   );
 
-  // Sales tax on guaranteed merchandise
-  const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier * 100) / 100;
+  // Sales tax on guaranteed merchandise (whole dollars)
+  const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * dynamicTaxRateMultiplier);
 
   // Add base price of selected guaranteedAddons to Section 2 TOTAL MERCHANDISE and TOTAL GUARANTEED FUNERAL PRICE
   const dynamicTotalMerchandise = dynamicCasketPrice + guaranteedAddonsTotal;
   const dynamicTotalGuaranteed = effectiveServicesTotal + dynamicTotalMerchandise;
 
-  // Sales tax strictly across Section II (Merchandise) items
-  const casketSalesTax = Math.round(dynamicCasketPrice * dynamicTaxRateMultiplier * 100) / 100;
-  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier * 100) / 100;
+  // Sales tax strictly across Section II (Merchandise) items (whole dollars)
+  const autoSalesTax = Math.round((dynamicCasketPrice + guaranteedAddonsTotal) * dynamicTaxRateMultiplier);
   const dynamicSalesTax = autoSalesTax;
 
   // Package-level hidden manual charge added silently to the final grand total
@@ -172,7 +170,7 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     (quote?.hiddenCharge !== undefined && quote?.hiddenCharge !== null && quote?.hiddenCharge !== ''
       ? quote.hiddenCharge
       : calculation?.hiddenCharge);
-  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
+  const hiddenCharge = Math.max(0, Math.round(Number(rawHiddenCharge) || 0));
 
   // Dynamic Selected Non-Guaranteed Add-ons (Flowers, Memorial Package, etc. - strictly excluding guaranteed items)
   const baseNonGuaranteed = Array.isArray(calculation?.addedAddons)
@@ -201,20 +199,20 @@ export function generateFSAPdf({ quote, calculation, db, lang = 'en' }) {
     0
   );
 
-  // Custom manual non-guaranteed items from Step 5
+  // Custom manual non-guaranteed items from Step 6 (rounded to whole dollars)
   const customNonGuaranteedItems = (Array.isArray(quote?.customNonGuaranteedItems)
     ? quote.customNonGuaranteedItems
     : (Array.isArray(calculation?.customNonGuaranteedItems) ? calculation.customNonGuaranteedItems : []))
     .filter(item => item && item.name && item.name.trim() !== '')
     .map(item => ({
       name: item.name.trim(),
-      price: Math.max(0, parseFloat(item.price) || 0)
+      price: Math.round(Math.max(0, parseFloat(item.price) || 0))
     }));
 
   const customItemsTotal = customNonGuaranteedItems.reduce((sum, it) => sum + it.price, 0);
 
-  const dynamicTotalNonGuaranteed = Math.round((dynamicAddonsTotal + customItemsTotal + dynamicSalesTax) * 100) / 100;
-  const dynamicGrandTotal = Math.round((dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge) * 100) / 100;
+  const dynamicTotalNonGuaranteed = Math.round(dynamicAddonsTotal + customItemsTotal + dynamicSalesTax);
+  const dynamicGrandTotal = Math.round(dynamicTotalGuaranteed + dynamicTotalNonGuaranteed + hiddenCharge);
 
   const selectedBranch = quote?.selectedBranch || calculation?.selectedBranch;
   const dynamicFirmName = selectedBranch?.branchName || calculation?.firmName || (homeObj.name || quote?.homeName || 'Felipe Bagues Mortuary — Los Angeles (Funeral Home)');

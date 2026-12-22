@@ -22,12 +22,6 @@ export default function AddonsOptions({ onBack, onContinue }) {
     quote?.home ||
     '';
 
-  const selectedLocationName =
-    selectedFuneralHome?.name ||
-    quote?.homeName ||
-    quote?.selectedHomeObj?.name ||
-    '';
-
   const homeObj = selectedFuneralHome || quote?.selectedHomeObj || {};
   const taxRatePercent = (homeObj?.taxRate !== undefined && homeObj?.taxRate !== null && !isNaN(Number(homeObj.taxRate)))
     ? Number(homeObj.taxRate)
@@ -36,7 +30,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
         : 11);
   const taxRateMultiplier = taxRatePercent / 100;
 
-  // Selected Service Package from Step 3 (or Step 2 zero-indexed)
+  // Selected Service Package from Step 4 (index 3)
   const selectedPackageId = String(
     quote?.selectedServiceObject?._id ||
     quote?.selectedServiceObject?.id ||
@@ -342,7 +336,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
   };
 
   // Dynamic Step Total:
-  // Guaranteed Merchandise + 11% Guaranteed Tax + Non-Guaranteed Add-ons + Custom Items
+  // Guaranteed Merchandise + dynamic Guaranteed Tax + Non-Guaranteed Add-ons + Custom Items
   const stepTotal = useMemo(() => {
     let guaranteedSum = 0;
     let guaranteedTaxSum = 0;
@@ -350,29 +344,31 @@ export default function AddonsOptions({ onBack, onContinue }) {
 
     selectedAddonIds.forEach(id => {
       const found = addonsList.find(a => a.id === id);
-      const unitPrice = found ? getAddonUnitPrice(found) : 0;
+      if (!found) return;
+      const unitPrice = getAddonUnitPrice(found);
       const qty = Math.max(1, Number((addonQuantities && addonQuantities[id]) || 1));
       const total = unitPrice * qty;
 
-      if (isGuaranteedAddonItem(found || { id })) {
+      if (isGuaranteedAddonItem(found)) {
         guaranteedSum += total;
-        guaranteedTaxSum += Math.round(total * taxRateMultiplier * 100) / 100;
       } else {
         nonGuaranteedSum += total;
       }
     });
 
-    // Custom non-guaranteed items sum
+    guaranteedTaxSum = Math.round(guaranteedSum * taxRateMultiplier);
+
+    // Custom non-guaranteed items sum (whole dollars)
     let customSum = 0;
     customItems.forEach(item => {
-      const p = parseFloat(item.price) || 0;
+      const p = Math.round(Math.max(0, parseFloat(item.price) || 0));
       if (item.name && item.name.trim() !== '' && p > 0) {
         customSum += p;
       }
     });
     nonGuaranteedSum += customSum;
 
-    const grandTotal = Math.round((guaranteedSum + guaranteedTaxSum + nonGuaranteedSum) * 100) / 100;
+    const grandTotal = Math.round(guaranteedSum + guaranteedTaxSum + nonGuaranteedSum);
 
     return {
       guaranteedSum,
@@ -383,43 +379,77 @@ export default function AddonsOptions({ onBack, onContinue }) {
     };
   }, [selectedAddonIds, addonsList, addonQuantities, customPrices, customItems, taxRateMultiplier]);
 
-  // Continue to Step 6: save payload distinctly into QuoteContext
-  const handleContinue = () => {
+  // Persist current local add-ons, quantities, destinations, and custom items into QuoteContext
+  const persistAddonsToContext = () => {
+    // Filter custom items that have a non-empty name (rounded to whole dollars)
+    const filledCustomItems = customItems
+      .filter(item => item && item.name && item.name.trim() !== '')
+      .map(item => ({
+        name: item.name.trim(),
+        price: Math.round(Math.max(0, parseFloat(item.price) || 0)),
+        isGuaranteed: false,
+        taxable: false,
+      }));
+
+    const mergedOverrides = { ...(quote.priceOverrides || {}) };
+    Object.keys(customPrices).forEach(k => {
+      if (customPrices[k] !== '' && customPrices[k] !== undefined) {
+        mergedOverrides[k] = Number(customPrices[k]) || 0;
+      }
+    });
+
+    // Avoid overwriting previously saved catalog addon objects if the user navigates Back before addonsList finishes loading
+    if (isSyncing && addonsList.length === 0) {
+      setQuote(prev => ({
+        ...prev,
+        addonQuantities,
+        selectedDestinations: addonDestinations,
+        priceOverrides: mergedOverrides,
+        customNonGuaranteedItems: customItems,
+        filledCustomNonGuaranteedItems: filledCustomItems,
+      }));
+      return;
+    }
+
     const guaranteedAddons = [];
     const nonGuaranteedAddons = [];
+    const validSelectedAddonIds = [];
 
     Array.from(selectedAddonIds).forEach(id => {
       const found = addonsList.find(a => a.id === id);
-      const unitPrice = found ? getAddonUnitPrice(found) : 0;
+      if (!found) return;
+      validSelectedAddonIds.push(id);
+
+      const unitPrice = getAddonUnitPrice(found);
       const quantity = Math.max(1, Number((addonQuantities && addonQuantities[id]) || 1));
       const totalPrice = unitPrice * quantity;
-      const isGuar = isGuaranteedAddonItem(found || { id });
+      const isGuar = isGuaranteedAddonItem(found);
       const taxRate = isGuar ? taxRateMultiplier : 0;
-      const taxAmount = isGuar ? Math.round(totalPrice * taxRateMultiplier * 100) / 100 : 0;
+      const taxAmount = isGuar ? Math.round(totalPrice * taxRateMultiplier) : 0;
 
       const itemObj = {
         id,
-        name: found ? found.name : id,
-        itemName: found ? (found.itemName || found.name) : id,
-        itemName_es: found?.itemName_es || found?.name_es || '',
-        name_es: found?.itemName_es || found?.name_es || '',
-        category: found?.category || (isGuar ? 'Guaranteed' : 'Non-Guaranteed'),
-        category_es: found?.category_es || '',
-        type: found?.type || (isGuar ? 'Guaranteed' : 'Non-Guaranteed'),
+        name: found.name,
+        itemName: found.itemName || found.name,
+        itemName_es: found.itemName_es || found.name_es || '',
+        name_es: found.itemName_es || found.name_es || '',
+        category: found.category || (isGuar ? 'Guaranteed' : 'Non-Guaranteed'),
+        category_es: found.category_es || '',
+        type: found.type || (isGuar ? 'Guaranteed' : 'Non-Guaranteed'),
         unitPrice,
         price: totalPrice,
         totalPrice,
         quantity,
-        isIncluded: Boolean(found?.isIncluded),
+        isIncluded: Boolean(found.isIncluded),
         isGuaranteed: isGuar,
         taxable: isGuar,
         taxRate,
         taxAmount,
-        isMandatory: Boolean(found?.isMandatory),
-        isFixedPrice: Boolean(found?.isFixedPrice),
-        hasDestinations: Boolean(found?.hasDestinations),
+        isMandatory: Boolean(found.isMandatory),
+        isFixedPrice: Boolean(found.isFixedPrice),
+        hasDestinations: Boolean(found.hasDestinations),
         selectedDestination: (addonDestinations && addonDestinations[id]) || null,
-        destinations: found?.destinations || []
+        destinations: found.destinations || []
       };
 
       if (!id.startsWith('western_')) {
@@ -431,33 +461,16 @@ export default function AddonsOptions({ onBack, onContinue }) {
       }
     });
 
-    // Filter custom items that have a non-empty name
-    const filledCustomItems = customItems
-      .filter(item => item && item.name && item.name.trim() !== '')
-      .map(item => ({
-        name: item.name.trim(),
-        price: Math.max(0, parseFloat(item.price) || 0),
-        isGuaranteed: false,
-        taxable: false,
-      }));
-
     const customItemsSum = filledCustomItems.reduce((sum, it) => sum + it.price, 0);
     const guaranteedAddonsTotal = guaranteedAddons.reduce((sum, a) => sum + a.totalPrice, 0);
-    const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * taxRateMultiplier * 100) / 100;
+    const guaranteedAddonsTax = Math.round(guaranteedAddonsTotal * taxRateMultiplier);
     const nonGuaranteedAddonsTotal = nonGuaranteedAddons.reduce((sum, a) => sum + a.totalPrice, 0) + customItemsSum;
     const selectedAddonObjects = [...guaranteedAddons, ...nonGuaranteedAddons];
-
-    const mergedOverrides = { ...(quote.priceOverrides || {}) };
-    Object.keys(customPrices).forEach(k => {
-      if (customPrices[k] !== '' && customPrices[k] !== undefined) {
-        mergedOverrides[k] = Number(customPrices[k]) || 0;
-      }
-    });
 
     // Update QuoteContext state with distinct guaranteedAddons, nonGuaranteedAddons & customNonGuaranteedItems
     setQuote(prev => ({
       ...prev,
-      addons: Array.from(selectedAddonIds),
+      addons: validSelectedAddonIds,
       addonQuantities,
       selectedDestinations: addonDestinations,
       priceOverrides: mergedOverrides,
@@ -479,7 +492,19 @@ export default function AddonsOptions({ onBack, onContinue }) {
       deathCertTotal: 0,
       dispositionPermitFee: 0,
     }));
+  };
 
+  // Back to previous step: persist in-progress add-on & custom item edits first
+  const handleBack = () => {
+    persistAddonsToContext();
+    if (onBack) {
+      onBack();
+    }
+  };
+
+  // Continue to Quote Summary: save payload distinctly into QuoteContext
+  const handleContinue = () => {
+    persistAddonsToContext();
     if (onContinue) {
       onContinue();
     }
@@ -491,7 +516,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
     const qty = (addonQuantities && addonQuantities[addon.id]) || 1;
     const unitPrice = getAddonUnitPrice(addon);
     const totalPrice = unitPrice * qty;
-    const taxAmount = isGuaranteed ? Math.round(totalPrice * taxRateMultiplier * 100) / 100 : 0;
+    const taxAmount = isGuaranteed ? Math.round(totalPrice * taxRateMultiplier) : 0;
     const isMandatory = Boolean(addon.isMandatory);
     const isIncludedItem = Boolean(addon.isIncluded);
     const displayedPrice = (customPrices && customPrices[addon.id] !== undefined) ? customPrices[addon.id] : unitPrice;
@@ -1027,7 +1052,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
             )}
             {isGuaranteed && !isZeroPrice && (
               <div style={{ fontSize: '11px', fontWeight: 600, color: '#16a34a', marginTop: '2px' }}>
-                + {taxRatePercent}% {isEs ? 'impuesto' : 'tax'} ({formatMoney(Math.round(unitPrice * taxRateMultiplier * 100) / 100)})
+                + {taxRatePercent}% {isEs ? 'impuesto' : 'tax'} ({formatMoney(Math.round(unitPrice * taxRateMultiplier))})
               </div>
             )}
           </div>
@@ -1392,7 +1417,7 @@ export default function AddonsOptions({ onBack, onContinue }) {
         <Button
           variant="secondary"
           size="lg"
-          onClick={onBack}
+          onClick={handleBack}
           style={{
             padding: '12px 28px',
             fontSize: '14.5px',

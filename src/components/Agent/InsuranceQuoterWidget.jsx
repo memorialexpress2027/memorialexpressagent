@@ -9,10 +9,22 @@ import {
 function formatInitialFace(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return '';
-  return num.toFixed(2);
+  return String(Math.round(num));
 }
 
-export default function InsuranceQuoterWidget({ productId, initialFaceAmount, lang = 'en' }) {
+const SWITCHER_LABELS = {
+  'series-23': 'Series 23',
+  journey: 'Journey',
+  course: 'Course',
+};
+
+export default function InsuranceQuoterWidget({
+  productId,
+  initialFaceAmount,
+  lang = 'en',
+  availableProducts = [],
+  onSwitchProduct,
+}) {
   const meta = productId ? ENGINE_METADATA[productId] || null : null;
   const isEs = lang === 'es';
   const copy = meta ? (isEs ? meta.es : meta.en) : null;
@@ -180,6 +192,42 @@ export default function InsuranceQuoterWidget({ productId, initialFaceAmount, la
               </button>
             </div>
           </div>
+
+          {/* Quick Switch Product Bar (shown when home has 2+ assigned products) */}
+          {Array.isArray(availableProducts) &&
+            availableProducts.length > 1 &&
+            typeof onSwitchProduct === 'function' && (
+              <div
+                className="iqw-switcher-bar"
+                role="tablist"
+                aria-label={isEs ? 'Cambiar producto' : 'Switch Product'}
+              >
+                <span className="iqw-switcher-label">
+                  {isEs ? 'Cambiar producto:' : 'Switch Product:'}
+                </span>
+                <div className="iqw-switcher-pills">
+                  {availableProducts
+                    .filter((pid) => Boolean(ENGINE_METADATA[pid]))
+                    .map((pid) => {
+                      const active = pid === productId;
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => {
+                            if (!active) onSwitchProduct(pid);
+                          }}
+                          className={`iqw-switcher-pill iqw-pill-${pid}${active ? ' is-active' : ''}`}
+                        >
+                          {SWITCHER_LABELS[pid] || pid}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
 
           {/* Scrollable Body */}
           <div className="iqw-scroll-body">

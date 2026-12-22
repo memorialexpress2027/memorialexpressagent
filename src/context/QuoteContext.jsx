@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { fetchAgentQuoteDb } from '../services/agent/agentService.js';
-import { calculateQuote, isCremation } from '../utils/quoteLogic.js';
+import { calculateQuote, isCremation, isCasketNeeded } from '../utils/quoteLogic.js';
 import api from '../services/api.js';
 import i18n from '../i18n.js';
 import { useAuth, AGENT_TOKEN_KEY } from './AuthContext.jsx';
@@ -228,8 +228,8 @@ export function QuoteProvider({ children }) {
     setStep(0);
   }, []);
 
-  // Funnel Actions: selectHome saves the selected FuneralHome object (including its _id and chapels array)
-  // Whenever user selects a new Funeral Home (Step 1), selectedCasket, selectedService, and selectedAddons are explicitly reset
+  // Funnel Actions: selectHome saves the selected FuneralHome object (including its _id and chapels array).
+  // Preserves existing quote selections when re-selecting the SAME funeral home; resets only when switching homes.
   const selectHome = (homeOrId) => {
     let homeObj = null;
     let homeId = '';
@@ -241,6 +241,28 @@ export function QuoteProvider({ children }) {
       homeId = homeOrId;
       homeObj = funeralHomes.find(h => (h._id === homeId || h.id === homeId)) ||
                 (db.homes || []).find(h => (h.id === homeId || h._id === homeId)) || null;
+    }
+
+    const currentHomeId = String(
+      selectedFuneralHome?._id || selectedFuneralHome?.id || quote?.homeId || quote?.home || ''
+    );
+    const nextHomeId = String(homeId || '');
+
+    if (nextHomeId && currentHomeId && nextHomeId === currentHomeId) {
+      if (homeObj) {
+        setSelectedFuneralHome(homeObj);
+      }
+      setQuote(prev => ({
+        ...prev,
+        home: homeId,
+        homeId: homeId,
+        homeName: homeObj?.name || prev.homeName || '',
+        selectedHomeObj: homeObj || prev.selectedHomeObj,
+        taxRate: (homeObj?.taxRate !== undefined && homeObj?.taxRate !== null && !isNaN(Number(homeObj.taxRate)))
+          ? Number(homeObj.taxRate)
+          : prev.taxRate,
+      }));
+      return;
     }
 
     setSelectedFuneralHome(homeObj);
@@ -263,7 +285,7 @@ export function QuoteProvider({ children }) {
       service: '',
       serviceName: '',
       selectedServiceObject: null,
-      casket: '',
+      casket: null,
       casketName: '',
       selectedCasket: null,
       selectedCasketObject: null,
@@ -273,6 +295,8 @@ export function QuoteProvider({ children }) {
       nonGuaranteedAddons: [],
       selectedAddonObjects: [],
       addonQuantities: {},
+      customNonGuaranteedItems: [],
+      filledCustomNonGuaranteedItems: [],
       urnAllowance: '',
       priceOverrides: {}
     }));
@@ -334,7 +358,7 @@ export function QuoteProvider({ children }) {
   // Selected Service Object
   const [selectedService, setSelectedService] = useState(null);
 
-  // Whenever user selects or changes a Package (Step 3), selectedCasket and selectedAddons are explicitly reset
+  // Preserve add-ons and casket when selecting or switching service packages (clearing casket only when !isCasketNeeded)
   const selectService = (serviceOrId) => {
     let serviceObj = null;
     let serviceId = '';
@@ -356,8 +380,12 @@ export function QuoteProvider({ children }) {
       serviceId = serviceOrId;
     }
 
+    const casketRequired = isCasketNeeded(serviceId, serviceObj);
+
     setSelectedService(serviceObj);
-    setSelectedCasket(null);
+    if (!casketRequired) {
+      setSelectedCasket(null);
+    }
 
     setQuote(prev => {
       let urnAllowance = prev.urnAllowance;
@@ -370,19 +398,17 @@ export function QuoteProvider({ children }) {
         service: serviceId,
         serviceName: serviceObj?.name || serviceObj?.packageName || prev.serviceName || '',
         selectedServiceObject: serviceObj,
-        casket: '',
-        casketName: '',
-        selectedCasket: null,
-        selectedCasketObject: null,
-        casketPrice: 0,
-        addons: [],
-        guaranteedAddons: [],
-        nonGuaranteedAddons: [],
-        selectedAddonObjects: [],
-        addonQuantities: {},
-        hiddenCharge: Math.max(0, Math.round((Number(serviceObj?.hiddenCharge) || 0) * 100) / 100),
+        ...(casketRequired
+          ? {}
+          : {
+              casket: null,
+              casketName: '',
+              selectedCasket: null,
+              selectedCasketObject: null,
+              casketPrice: 0,
+            }),
+        hiddenCharge: Math.max(0, Math.round(Number(serviceObj?.hiddenCharge) || 0)),
         urnAllowance,
-        priceOverrides: {}
       };
     });
   };
@@ -396,8 +422,9 @@ export function QuoteProvider({ children }) {
       setSelectedCasket(null);
       setQuote(prev => ({
         ...prev,
-        casket: '',
+        casket: null,
         casketName: '',
+        selectedCasket: null,
         selectedCasketObject: null,
         casketPrice: 0
       }));

@@ -27,10 +27,10 @@ export function formatMoney(amount) {
       return trimmed.startsWith('$') ? trimmed : `$ ${trimmed}`;
     }
   }
-  const num = Number(amount) || 0;
+  const num = Math.round(Number(amount) || 0);
   return '$' + num.toLocaleString('en-US', {
-    minimumFractionDigits: num % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
   });
 }
 
@@ -524,7 +524,7 @@ export function calculateQuote(q, db) {
   const reclassifiedAsNonGuaranteed = rawGuaranteedCandidates.filter(a => a && !isGuaranteedItem(a));
 
   const guaranteedAddonsBasePrice = guaranteedAddons.reduce((tot, a) => tot + Number(a.totalPrice ?? a.price ?? 0), 0);
-  const guaranteedAddonsTax = Math.round(guaranteedAddonsBasePrice * taxRateMultiplier * 100) / 100;
+  const guaranteedAddonsTax = Math.round(guaranteedAddonsBasePrice * taxRateMultiplier);
 
   // Breakdown of user non-guaranteed add-ons (strictly excluding guaranteed items, preserving any reclassified items)
   let added = [];
@@ -656,16 +656,15 @@ export function calculateQuote(q, db) {
     felipeGuaranteedPrice;
 
   // Taxes: Configurable per-funeral-home tax rate applied strictly to Section II (Merchandise) items
-  const defaultTaxRate = taxRateMultiplier;
   const guaranteedAddonsTotal = guaranteedAddonsBasePrice;
   const taxableAmount = (Number(casketPrice) || 0) + (Number(guaranteedAddonsTotal) || 0);
-  const autoSalesTax = Math.round(taxableAmount * taxRateMultiplier * 100) / 100;
+  const autoSalesTax = Math.round(taxableAmount * taxRateMultiplier);
   const salesTax = autoSalesTax;
-  const casketSalesTax = Math.round((Number(casketPrice) || 0) * taxRateMultiplier * 100) / 100;
+  const casketSalesTax = Math.round((Number(casketPrice) || 0) * taxRateMultiplier);
 
   // Package-level hidden manual charge added silently to the final grand total
   const rawHiddenCharge = q.selectedServiceObject?.hiddenCharge ?? q.serviceObj?.hiddenCharge ?? q.hiddenCharge;
-  const hiddenCharge = Math.max(0, Math.round((Number(rawHiddenCharge) || 0) * 100) / 100);
+  const hiddenCharge = Math.max(0, Math.round(Number(rawHiddenCharge) || 0));
 
   // Consulate / Ship Fees
   const consulateRate = h === 'murillo' ? 300 : (h === 'western' ? 995 : (h === 'felipe' ? 660 : 400));
@@ -675,11 +674,12 @@ export function calculateQuote(q, db) {
   const felipeCremationFee = h === 'felipe' && isCremation(q.service) ? 300 : 0;
 
   const customItemsSum = Array.isArray(q.customNonGuaranteedItems)
-    ? q.customNonGuaranteedItems.reduce((sum, it) => sum + (it?.name?.trim() ? (Math.max(0, parseFloat(it.price) || 0)) : 0), 0)
+    ? q.customNonGuaranteedItems.reduce((sum, it) => sum + (it?.name?.trim() ? Math.round(Math.max(0, parseFloat(it.price) || 0)) : 0), 0)
     : 0;
 
-  // Non-Guaranteed Total
-  const ng = added.reduce((tot, a) => tot + a.price, 0) +
+  // Non-Guaranteed Total (whole dollars)
+  const ng = Math.round(
+    added.reduce((tot, a) => tot + a.price, 0) +
     customItemsSum +
     mandatory +
     urn +
@@ -687,9 +687,10 @@ export function calculateQuote(q, db) {
     shipFees +
     westernMemorialFlowers +
     felipeShipCharges +
-    felipeCremationFee;
+    felipeCremationFee
+  );
 
-  const total = Math.round((s1 + s2 + ng + hiddenCharge) * 100) / 100;
+  const total = Math.round(s1 + s2 + ng + hiddenCharge);
 
   return {
     s1,
@@ -884,7 +885,7 @@ export function getItemizedServicesList(packageObj, calculation, isEs = false, s
     funeralCoach = 375.0;
     utilityVehicles = 100.0;
     const gross = 4395.0;
-    packageSavings = Math.round((gross - targetTotal) * 100) / 100;
+    packageSavings = Math.round(gross - targetTotal);
   }
 
   const customOtherRows = Array.isArray(itemized.otherServices)

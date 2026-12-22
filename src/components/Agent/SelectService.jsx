@@ -184,16 +184,10 @@ export default function SelectService({ onBack, onContinue }) {
 
   const handleCardClick = (service) => {
     setLocalSelectedService(service);
-    // Immediately clear selected casket when selecting or switching packages
-    selectCasket?.(null);
-  };
-
-  // Watch selected package changes and automatically reset selectedCasket in global state
-  useEffect(() => {
-    if (localSelectedService) {
+    if (!isCasketNeeded(service, service)) {
       selectCasket?.(null);
     }
-  }, [localSelectedService?._id, localSelectedService?.id, localSelectedService?.name, selectCasket]);
+  };
 
   const handleContinue = () => {
     if (!localSelectedService) {
@@ -204,9 +198,11 @@ export default function SelectService({ onBack, onContinue }) {
       return;
     }
 
-    // Save entire selected service object into QuoteContext and ensure casket is reset
+    // Save selected service into QuoteContext; clear casket only if package does not require a casket
     selectService(localSelectedService);
-    selectCasket?.(null);
+    if (!isCasketNeeded(localSelectedService, localSelectedService)) {
+      selectCasket?.(null);
+    }
     if (onContinue) {
       onContinue(localSelectedService);
     }
@@ -214,11 +210,6 @@ export default function SelectService({ onBack, onContinue }) {
 
   const isContinueDisabled = !localSelectedService;
   const isEs = lang === 'es';
-  const selectedLocationName =
-    selectedFuneralHome?.name ||
-    quote?.homeName ||
-    quote?.selectedHomeObj?.name ||
-    '';
 
   return (
     <div>
