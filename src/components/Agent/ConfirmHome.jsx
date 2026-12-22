@@ -7,7 +7,13 @@ import ShimmerImage from '../common/ShimmerImage.jsx';
 const FALLBACK_FACILITY_PHOTO =
   'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=800&q=80';
 
-function InlineLocationGallery({ photos = [], altPrefix = '', accentColor = '#16a34a', lang = 'en' }) {
+function InlineLocationGallery({
+  photos = [],
+  altPrefix = '',
+  accentColor = '#16a34a',
+  lang = 'en',
+  frameless = false,
+}) {
   const cleanPhotos = Array.isArray(photos) ? photos.filter(Boolean) : [];
   const photosKey = cleanPhotos.join('|');
   const [photoIdx, setPhotoIdx] = useState(0);
@@ -46,9 +52,11 @@ function InlineLocationGallery({ photos = [], altPrefix = '', accentColor = '#16
     <div
       onClick={stopBubble}
       style={{
-        marginTop: '12px',
-        paddingTop: '12px',
-        borderTop: `1px solid ${accentColor === '#16a34a' ? '#bbf7d0' : '#bae6fd'}`,
+        marginTop: frameless ? 0 : '12px',
+        paddingTop: frameless ? 0 : '12px',
+        borderTop: frameless
+          ? 'none'
+          : `1px solid ${accentColor === '#16a34a' ? '#bbf7d0' : '#bae6fd'}`,
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
@@ -392,10 +400,22 @@ export default function ConfirmHome({ onBack, onContinue }) {
     return single ? [single] : [];
   })();
 
+  // Single-location funeral home (no extra branches and no extra associated chapels beyond main facility)
+  // with additional facility photos: keep top logo fixed on mainHomePhotos[0] and show facility photos below it.
+  const isSingleLocationHome =
+    branches.length === 0 &&
+    (rawChapels.length === 0 ||
+      (rawChapels.length === 1 &&
+        !(Array.isArray(rawChapels[0]?.photos) && rawChapels[0].photos.filter(Boolean).length > 0)));
+  const isSingleHomeWithGallery = isSingleLocationHome && mainHomePhotos.length > 1;
+  const singleHomeGalleryPhotos = isSingleHomeWithGallery ? mainHomePhotos.slice(1) : [];
+
   const heroPhotos = mainHomePhotos.length > 0 ? mainHomePhotos : [FALLBACK_FACILITY_PHOTO];
   const safePhotoIndex = activePhotoIndex < heroPhotos.length ? activePhotoIndex : 0;
-  const imageUrl = heroPhotos[safePhotoIndex] || FALLBACK_FACILITY_PHOTO;
-  const hasMultiplePhotos = mainHomePhotos.length > 1;
+  const imageUrl = isSingleHomeWithGallery
+    ? mainHomePhotos[0]
+    : (heroPhotos[safePhotoIndex] || FALLBACK_FACILITY_PHOTO);
+  const showTopHeroSlider = !isSingleHomeWithGallery && mainHomePhotos.length > 1;
 
   const handlePrevPhoto = () => {
     setActivePhotoIndex((prev) => (prev - 1 + heroPhotos.length) % heroPhotos.length);
@@ -522,7 +542,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
                 </div>
               )}
 
-              {hasMultiplePhotos && (
+              {showTopHeroSlider && (
                 <>
                   <button
                     type="button"
@@ -602,7 +622,7 @@ export default function ConfirmHome({ onBack, onContinue }) {
               )}
             </div>
 
-            {hasMultiplePhotos && (
+            {showTopHeroSlider && (
               <div
                 style={{
                   display: 'flex',
@@ -651,6 +671,59 @@ export default function ConfirmHome({ onBack, onContinue }) {
               </div>
             )}
           </div>
+
+          {/* Single-Location Facility Photo Gallery (shown below fixed top logo, shifting info down) */}
+          {isSingleHomeWithGallery && (
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #bae6fd',
+                borderRadius: '12px',
+                padding: '14px 16px',
+                boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '10px',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#0369a1',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  📷 {lang === 'es' ? 'Fotos de la Instalación' : 'Facility Photos'}
+                </span>
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 650,
+                    color: '#64748b',
+                  }}
+                >
+                  {singleHomeGalleryPhotos.length}{' '}
+                  {lang === 'es'
+                    ? (singleHomeGalleryPhotos.length === 1 ? 'foto' : 'fotos')
+                    : (singleHomeGalleryPhotos.length === 1 ? 'photo' : 'photos')}
+                </span>
+              </div>
+              <InlineLocationGallery
+                photos={singleHomeGalleryPhotos}
+                altPrefix={home.name}
+                accentColor="#0284c7"
+                lang={lang}
+                frameless
+              />
+            </div>
+          )}
 
           <div>
             <h2
